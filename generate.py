@@ -7,7 +7,18 @@ MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 VOICE = os.environ.get("VOICE", "en-US-GuyNeural")
 PRIVACY = os.environ.get("PRIVACY", "private")
 UPLOAD = os.environ.get("UPLOAD", "true").lower() == "true"
-FONT = os.environ.get("FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+def find_font():
+    for q in ("Montserrat:style=ExtraBold", "Montserrat:bold"):
+        try:
+            p = subprocess.check_output(["fc-match", "-f", "%{file}", q]).decode().strip()
+            if p and "ontserrat" in p and os.path.exists(p):
+                return p
+        except Exception:
+            pass
+    return "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+
+FONT = os.environ.get("FONT") or find_font()
 NICHES = ["Mystery and unsolved history", "Science and space", "Psychology and the human mind", "Technology and artificial intelligence"]
 UA = {"User-Agent": "faceless-shorts-bot/1.0"}
 W = pathlib.Path("work"); W.mkdir(exist_ok=True)
@@ -104,12 +115,13 @@ def render_scene(i, scene):
     tts(scene["text"], str(voice))
     d = dur(str(voice)) + 0.3
     pexels(scene["keyword"], str(clip))
-        vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1"
-    for j, line in enumerate(textwrap.wrap(scene["text"], 24)):
+            vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1"
+    for j, line in enumerate(textwrap.wrap(scene["text"].upper(), 20)):
         lf = W / f"cap{i}_{j}.txt"
         lf.write_text(line)
-        vf += (f",drawtext=fontfile={FONT}:textfile={lf}:expansion=none:fontcolor=white:fontsize=46:"
-               f"borderw=3:bordercolor=black:x=(w-text_w)/2:y=h*0.60+{j*60}")
+        vf += (f",drawtext=fontfile={FONT}:textfile={lf}:expansion=none:fontcolor=0xFFE600:fontsize=54:"
+               f"borderw=5:bordercolor=black:shadowcolor=black@0.6:shadowx=3:shadowy=3:"
+               f"x=(w-text_w)/2:y=h*0.62+{j*68}")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(clip), "-i", str(voice),
                     "-t", f"{d:.2f}", "-vf", vf, "-af", "apad", "-map", "0:v", "-map", "1:a",
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
