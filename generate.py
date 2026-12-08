@@ -111,17 +111,20 @@ def pexels(keyword, out):
 
 
 def render_scene(i, scene):
-    voice, clip, cap, out = W / f"v{i}.mp3", W / f"c{i}.mp4", W / f"cap{i}.txt", W / f"s{i}.mp4"
+    voice, clip, out = W / f"v{i}.mp3", W / f"c{i}.mp4", W / f"s{i}.mp4"
     tts(scene["text"], str(voice))
     d = dur(str(voice)) + 0.3
     pexels(scene["keyword"], str(clip))
-            vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1"
-    for j, line in enumerate(textwrap.wrap(scene["text"].upper(), 20)):
+    lines = textwrap.wrap(scene["text"].upper(), 20)
+    lh = 68
+    y0 = int(1280 * 0.5 - len(lines) * lh / 2)
+    vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1"
+    for j, line in enumerate(lines):
         lf = W / f"cap{i}_{j}.txt"
         lf.write_text(line)
         vf += (f",drawtext=fontfile={FONT}:textfile={lf}:expansion=none:fontcolor=0xFFE600:fontsize=54:"
                f"borderw=5:bordercolor=black:shadowcolor=black@0.6:shadowx=3:shadowy=3:"
-               f"x=(w-text_w)/2:y=h*0.62+{j*68}")
+               f"x=(w-text_w)/2:y={y0 + j * lh}")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(clip), "-i", str(voice),
                     "-t", f"{d:.2f}", "-vf", vf, "-af", "apad", "-map", "0:v", "-map", "1:a",
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
