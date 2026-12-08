@@ -104,10 +104,12 @@ def render_scene(i, scene):
     tts(scene["text"], str(voice))
     d = dur(str(voice)) + 0.3
     pexels(scene["keyword"], str(clip))
-    cap.write_text("\n".join(textwrap.wrap(scene["text"], 24)))
-    vf = ("scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1,"
-          f"drawtext=fontfile={FONT}:textfile={cap}:fontcolor=white:fontsize=46:borderw=3:bordercolor=black:"
-          "line_spacing=12:x=(w-text_w)/2:y=h*0.60")
+        vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1"
+    for j, line in enumerate(textwrap.wrap(scene["text"], 24)):
+        lf = W / f"cap{i}_{j}.txt"
+        lf.write_text(line)
+        vf += (f",drawtext=fontfile={FONT}:textfile={lf}:expansion=none:fontcolor=white:fontsize=46:"
+               f"borderw=3:bordercolor=black:x=(w-text_w)/2:y=h*0.60+{j*60}")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(clip), "-i", str(voice),
                     "-t", f"{d:.2f}", "-vf", vf, "-af", "apad", "-map", "0:v", "-map", "1:a",
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
