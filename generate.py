@@ -115,14 +115,15 @@ def render_scene(i, scene):
     tts(scene["text"], str(voice))
     d = dur(str(voice)) + 0.3
     pexels(scene["keyword"], str(clip))
-    lines = textwrap.wrap(scene["text"].upper(), 20)
-    lh = 68
+    lines = textwrap.wrap(scene["text"].upper(), 16)
+    fs = min(52, int(560 / (0.82 * max(len(l) for l in lines))))
+    lh = int(fs * 1.3)
     y0 = int(1280 * 0.5 - len(lines) * lh / 2)
     vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1"
     for j, line in enumerate(lines):
         lf = W / f"cap{i}_{j}.txt"
         lf.write_text(line)
-        vf += (f",drawtext=fontfile={FONT}:textfile={lf}:expansion=none:fontcolor=0xFFE600:fontsize=54:"
+        vf += (f",drawtext=fontfile={FONT}:textfile={lf}:expansion=none:fontcolor=0xFFE600:fontsize={fs}:"
                f"borderw=5:bordercolor=black:shadowcolor=black@0.6:shadowx=3:shadowy=3:"
                f"x=(w-text_w)/2:y={y0 + j * lh}")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(clip), "-i", str(voice),
@@ -130,7 +131,6 @@ def render_scene(i, scene):
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-ar", "44100", "-ac", "2", str(out)], check=True)
     return out.name
-
 
 def upload(path, title, desc, tags):
     from google.oauth2.credentials import Credentials
@@ -140,7 +140,9 @@ def upload(path, title, desc, tags):
                         client_id=os.environ["YT_CLIENT_ID"], client_secret=os.environ["YT_CLIENT_SECRET"],
                         scopes=["https://www.googleapis.com/auth/youtube.upload"])
     yt = build("youtube", "v3", credentials=creds)
-    body = {"snippet": {"title": f"{title} #Shorts"[:100], "description": f"{desc}\n\n#Shorts", "tags": tags, "categoryId": "27"},
+    extra = ["#" + re.sub(r"[^A-Za-z0-9]", "", t.title()) for t in tags[:5]]
+    hashtags = " ".join(dict.fromkeys(["#Shorts", "#Facts", "#DidYouKnow"] + [h for h in extra if len(h) > 2]))
+    body = {"snippet": {"title": f"{title} #Shorts"[:100], "description": f"{desc}\n\n{hashtags}", "tags": tags, "categoryId": "27"},
             "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False}}
     req = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(path, mimetype="video/mp4", resumable=True, chunksize=-1))
     resp = None
