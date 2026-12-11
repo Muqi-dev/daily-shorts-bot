@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: "Upload to YouTube? (true/false)"
+        description: "Upload and post everywhere? (true/false)"
         default: "false"
 permissions:
   contents: write
@@ -33,6 +33,11 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PRIVACY: ${{ vars.PRIVACY || 'private' }}
           UPLOAD: ${{ github.event.inputs.upload || 'true' }}
       - uses: actions/upload-artifact@v4
@@ -40,7 +45,7 @@ jobs:
         with:
           name: video
           path: final.mp4
-          retention-days: 3
+          retention-days: 7
           if-no-files-found: ignore
       - name: Save history
         run: |
