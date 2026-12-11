@@ -38,6 +38,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           PRIVACY: ${{ vars.PRIVACY || 'private' }}
           UPLOAD: ${{ github.event.inputs.upload || 'true' }}
       - uses: actions/upload-artifact@v4
