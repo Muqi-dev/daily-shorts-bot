@@ -161,10 +161,19 @@ def main():
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(W / "list.txt"),
                     "-c", "copy", "-movflags", "+faststart", "final.mp4"], check=True)
     print("Video ready, length", dur("final.mp4"))
+    yt_error = None
     if UPLOAD:
-        print("Uploaded video id:", upload("final.mp4", s["title"], s["description"], s["tags"]))
+        try:
+            print("YouTube video id:", upload("final.mp4", s["title"], s["description"], s["tags"]))
+        except Exception as e:
+            yt_error = e
+            print("YouTube FAILED:", e)
+        from post_social import post_all
+        post_all("final.mp4", s["title"], s["description"], s["tags"])
     history.append(topic)
     HIST.write_text(json.dumps(history[-300:], indent=1))
+    if yt_error:
+        raise yt_error
 
 
 if __name__ == "__main__":
