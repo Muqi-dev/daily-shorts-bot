@@ -1,7 +1,7 @@
-"""Posts final.mp4 to Facebook Page Reels, Instagram Reels and Telegram (for manual TikTok).
+"""Posts final.mp4 to Facebook Page Reels, Instagram Reels, TikTok (via Buffer) and Telegram.
 Every platform is optional: if its secrets are missing it is skipped.
 One platform failing never stops the others."""
-import os, re, time, requests
+import os, re, time, json, base64, datetime, requests
 
 GV = os.environ.get("GRAPH_VERSION", "v24.0")
 G = f"https://graph.facebook.com/{GV}"
@@ -66,11 +66,81 @@ def send_telegram(path, caption):
     return r.json().get("ok")
 
 
+BUF_API = "https://api.buffer.com"
+BUF_UP = "https://uploads.buffer.com"
+
+
+def _b64(s):
+    return base64.b64encode(s.encode()).decode()
+
+
+def _gql(query):
+    r = chk(requests.post(BUF_API, json={"query": query}, timeout=60, headers={
+        "Authorization": "Bearer " + os.environ["BUFFER_API_KEY"], "Content-Type": "application/json"}))
+    j = r.json()
+    if j.get("errors"):
+        raise RuntimeError("Buffer GraphQL error: " + json.dumps(j["errors"])[:400])
+    return j["data"]
+
+
+def post_tiktok_buffer(path, caption):
+    """Posts the video to the TikTok channel connected in Buffer (Buffer publishes it for us)."""
+    key = os.environ["BUFFER_API_KEY"]
+    org = os.environ.get("BUFFER_ORG_ID")
+    if not org:
+        org = _gql("query { account { organizations { id } } }")["account"]["organizations"][0]["id"]
+    channel = os.environ.get("BUFFER_CHANNEL_ID")
+    if not channel:
+        chans = _gql('query { channels(input: { organizationId: "%s" }) { id name service } }' % org)["channels"]
+        match = [c for c in chans if str(c.get("service", "")).lower() == "tiktok"]
+        if not match:
+            raise RuntimeError("No TikTok channel in Buffer. Channels found: " + str([c.get("service") for c in chans]))
+        channel = match[0]["id"]
+
+    size = os.path.getsize(path)
+    meta = "filename %s,organizationId %s" % (_b64(os.path.basename(path)), _b64(org))
+    with open(path, "rb") as f:
+        r = chk(requests.post(BUF_UP + "/uploads", data=f, timeout=600, headers={
+            "Authorization": "Bearer " + key, "Tus-Resumable": "1.0.0",
+            "Content-Type": "application/offset+octet-stream",
+            "Upload-Length": str(size), "Upload-Metadata": meta}))
+    asset = r.json()
+    asset_id = asset["id"]
+    status = asset.get("status", "ready")
+    delay = 5
+    for _ in range(8):
+        if status == "ready":
+            break
+        time.sleep(delay)
+        d = _gql('query { assets(input: { organizationId: "%s", ids: ["%s"] }) { edges { node { id status } } } }' % (org, asset_id))
+        edges = d["assets"]["edges"]
+        status = edges[0]["node"]["status"] if edges else "missing"
+        if status in ("failed", "missing"):
+            raise RuntimeError("Buffer asset " + status)
+        delay = min(delay * 2, 60)
+    if status != "ready":
+        raise RuntimeError("Buffer asset not ready: " + str(status))
+
+    due = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    ai = "true" if os.environ.get("TIKTOK_AI_LABEL", "true").lower() == "true" else "false"
+    text = caption.replace("#Shorts", "#fyp")[:2000]
+    q = ('mutation { createPost(input: { text: %s, channelId: "%s", schedulingType: automatic, '
+         'mode: customScheduled, dueAt: "%s", metadata: { tiktok: { isAiGenerated: %s } }, '
+         'assets: [ { video: { id: "%s" } } ] }) '
+         '{ ... on PostActionSuccess { post { id dueAt } } ... on MutationError { message } } }'
+         % (json.dumps(text), channel, due, ai, asset_id))
+    res = _gql(q)["createPost"]
+    if "message" in res:
+        raise RuntimeError("Buffer: " + res["message"])
+    return res["post"]["id"]
+
+
 def post_all(path, title, desc, tags):
     caption = f"{title}\n\n{desc}\n\n{make_hashtags(tags)}"
     jobs = (
         ("Facebook", post_facebook, ["META_PAGE_ID", "META_PAGE_TOKEN"]),
         ("Instagram", post_instagram, ["IG_USER_ID", "META_PAGE_TOKEN"]),
+        ("TikTok (Buffer)", post_tiktok_buffer, ["BUFFER_API_KEY"]),
         ("Telegram", send_telegram, ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]),
     )
     for name, fn, needs in jobs:
