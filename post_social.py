@@ -95,6 +95,9 @@ def post_tiktok_buffer(path, caption):
         match = [c for c in chans if str(c.get("service", "")).lower() == "tiktok"]
         if not match:
             raise RuntimeError("No TikTok channel in Buffer. Channels found: " + str([c.get("service") for c in chans]))
+        if len(match) > 1:
+            raise RuntimeError("Several TikTok channels in Buffer, so I will not guess. Set the BUFFER_CHANNEL_ID secret. Found: "
+                               + ", ".join("%s (%s)" % (c.get("name"), c["id"]) for c in match))
         channel = match[0]["id"]
 
     size = os.path.getsize(path)
@@ -133,6 +136,14 @@ def post_tiktok_buffer(path, caption):
     if "message" in res:
         raise RuntimeError("Buffer: " + res["message"])
     return res["post"]["id"]
+
+
+def list_buffer_channels():
+    """Prints every Buffer channel with its id, so you can copy the right TikTok channel id."""
+    org = os.environ.get("BUFFER_ORG_ID") or _gql("query { account { organizations { id } } }")["account"]["organizations"][0]["id"]
+    chans = _gql('query { channels(input: { organizationId: "%s" }) { id name displayName service } }' % org)["channels"]
+    for c in chans:
+        print("%s | name: %s | display: %s | id: %s" % (c.get("service"), c.get("name"), c.get("displayName"), c["id"]))
 
 
 def post_all(path, title, desc, tags):
