@@ -146,6 +146,18 @@ def list_buffer_channels():
         print("%s | name: %s | display: %s | id: %s" % (c.get("service"), c.get("name"), c.get("displayName"), c["id"]))
 
 
+def send_alert(text):
+    """Sends a short text message to Telegram when a platform fails (needs the Telegram secrets)."""
+    tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not (tok and chat):
+        return
+    try:
+        requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
+                      data={"chat_id": chat, "text": text[:1000]}, timeout=30)
+    except Exception:
+        pass
+
+
 def post_all(path, title, desc, tags):
     caption = f"{title}\n\n{desc}\n\n{make_hashtags(tags)}"
     jobs = (
@@ -162,3 +174,6 @@ def post_all(path, title, desc, tags):
             print(f"{name}: OK ->", fn(path, caption))
         except Exception as e:
             print(f"{name}: FAILED ->", e)
+            if name != "Telegram":
+                hint = " (Meta token problem: make a new META_PAGE_TOKEN)" if "190" in str(e) else ""
+                send_alert(f"{name} posting FAILED{hint}: {str(e)[:500]}")
