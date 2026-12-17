@@ -146,34 +146,59 @@ def list_buffer_channels():
         print("%s | name: %s | display: %s | id: %s" % (c.get("service"), c.get("name"), c.get("displayName"), c["id"]))
 
 
+def short_reason(e):
+    """Turns a long API error into one short readable line."""
+    s = str(e)
+    m = re.search(r'"message"\s*:\s*"([^"]+)"', s)
+    msg = m.group(1) if m else s
+    if '"code":190' in s or "OAuthException" in s:
+        msg = "Meta token invalid/expired (code 190): make a new META_PAGE_TOKEN. " + msg
+    return msg[:220]
+
+
 def send_alert(text):
-    """Sends a short text message to Telegram when a platform fails (needs the Telegram secrets)."""
+    """Sends a short text message to Telegram (needs the Telegram secrets)."""
     tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if not (tok and chat):
         return
     try:
         requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                      data={"chat_id": chat, "text": text[:1000]}, timeout=30)
+                      data={"chat_id": chat, "text": text[:3500], "disable_web_page_preview": "true"}, timeout=30)
     except Exception:
         pass
 
 
-def post_all(path, title, desc, tags):
+def send_report(title, results):
+    icon = {"OK": "\u2705", "FAILED": "\u274c", "SKIPPED": "\u23ed"}
+    lines = [f"Shorts report: {title}", ""]
+    for name, (status, detail) in results.items():
+        lines.append(f"{icon.get(status, '')} {name}: {status}" + (f" - {detail}" if detail else ""))
+    bad = [n for n, (s, _) in results.items() if s == "FAILED"]
+    lines.append("")
+    lines.append("Fix needed: " + ", ".join(bad) if bad else "All platforms OK.")
+    send_alert("\n".join(lines))
+
+
+def post_all(path, title, desc, tags, results=None):
+    """Posts everywhere, fills `results` (name -> (status, detail)) and sends one status report to Telegram."""
+    results = results if results is not None else {}
     caption = f"{title}\n\n{desc}\n\n{make_hashtags(tags)}"
     jobs = (
         ("Facebook", post_facebook, ["META_PAGE_ID", "META_PAGE_TOKEN"]),
         ("Instagram", post_instagram, ["IG_USER_ID", "META_PAGE_TOKEN"]),
-        ("TikTok (Buffer)", post_tiktok_buffer, ["BUFFER_API_KEY"]),
-        ("Telegram", send_telegram, ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]),
+        ("TikTok", post_tiktok_buffer, ["BUFFER_API_KEY"]),
+        ("Telegram video", send_telegram, ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]),
     )
     for name, fn, needs in jobs:
         if not all(os.environ.get(k) for k in needs):
             print(f"{name}: skipped (secrets not set)")
+            results[name] = ("SKIPPED", "secrets not set")
             continue
         try:
             print(f"{name}: OK ->", fn(path, caption))
+            results[name] = ("OK", "queued in Buffer" if name == "TikTok" else "")
         except Exception as e:
             print(f"{name}: FAILED ->", e)
-            if name != "Telegram":
-                hint = " (Meta token problem: make a new META_PAGE_TOKEN)" if "190" in str(e) else ""
-                send_alert(f"{name} posting FAILED{hint}: {str(e)[:500]}")
+            results[name] = ("FAILED", short_reason(e))
+    send_report(title, results)
+    return results
