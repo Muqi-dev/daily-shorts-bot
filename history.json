@@ -26,7 +26,8 @@
   "Procrastination",
   "Pareidolia",
   "Hadestown",
-  "Spontaneous human combustion"
+  "Spontaneous human combustion",
+  "Phantom island"
  ],
  "results": [
   {
@@ -48,6 +49,37 @@
    "duration_s": 34.9,
    "upload": false,
    "platforms": {}
+  },
+  {
+   "ts_pkt": "2026-12-20 19:43",
+   "topic": "Phantom island",
+   "niche": "psychology",
+   "title": "The Fake Islands That Tricked Map Makers For Centuries",
+   "hook": "Your map is hiding a huge secret.",
+   "duration_s": 28.5,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/Tr-4V7FapJo"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "930942706708095"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18148609297523349"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b27e9a61ade8fa540a0074a"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
   }
  ]
 }
