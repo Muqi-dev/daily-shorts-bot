@@ -27,6 +27,24 @@ v4 changes (2026-12-20, handler improvements):
 9. Monetization safety: paraphrase-only script prompt, YouTube synthetic-media
    disclosure, AI disclosure line in the description.
 
+v4.1 changes (2026-12-20, from test run #32 review):
+10. Topic guard: entertainment works (musicals/films/shows/books/songs) and
+    off-niche titles unrelated to the search phrase are rejected with logged
+    reasons; the random fallback prefers niche-fitting articles and only
+    accepts an off-niche one as a last resort so a run never dies.
+11. Script length: up to 3 retries with explicit word-count feedback and
+    expansion requests; the best attempt wins, short scripts are only
+    accepted after all retries and logged.
+12. Concrete footage: keywords must name a visible subject (person, animal,
+    object, place with activity); abstract neon/bokeh/glow keywords are
+    replaced with niche-relevant concrete fallbacks.
+13. Hook guard: hooks referencing shows/media/entertainment are rejected
+    unless the topic truly is that.
+14. Attractive footage: close-ups/dramatic locations preferred, higher-res
+    Pexels clips preferred, light cinematic grade (saturation/contrast/
+    brightness lift + subtle vignette, env-tunable, ungraded fallback),
+    captions in the lower-third safe area so faces stay visible.
+
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
 import requests
@@ -52,6 +70,22 @@ try:
     MUSIC_GAP_DB = float(os.environ.get("MUSIC_GAP_DB", "12"))
 except ValueError:
     MUSIC_GAP_DB = 12.0
+
+
+def _env_float(name, default, lo, hi):
+    try:
+        return max(lo, min(hi, float(os.environ.get(name, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+# Light cinematic grade so stock footage looks attractive, not dull/dark.
+# Env-tunable; set GRADE_SATURATION=1 GRADE_CONTRAST=1 GRADE_BRIGHTNESS=0
+# GRADE_VIGNETTE=0 to disable. Render falls back to ungraded on any failure.
+GRADE_SATURATION = _env_float("GRADE_SATURATION", 1.18, 0.5, 2.0)
+GRADE_CONTRAST = _env_float("GRADE_CONTRAST", 1.04, 0.5, 1.5)
+GRADE_BRIGHTNESS = _env_float("GRADE_BRIGHTNESS", 0.05, -0.2, 0.2)
+GRADE_VIGNETTE = _env_float("GRADE_VIGNETTE", 0.30, 0.0, 1.2)  # vignette angle rad
 # =========================================================
 
 UA = {"User-Agent": "faceless-shorts-bot/3.0"}
@@ -125,6 +159,72 @@ def bad_title_reason(title, is_disambiguation=False):
     return None
 
 
+# Entertainment works are off-brand for Vyntra no matter how fascinating the
+# search phrase was (test #32 accepted the musical "Hadestown" for the phrase
+# "why we forget things"). Detected from the title's parenthetical and from
+# the article's opening definition.
+ENTERTAINMENT_TITLE_TAGS = ("(musical)", "(film)", "(tv series)", "(television series)",
+                            "(song)", "(album)", "(novel)", "(book)", "(play)",
+                            "(video game)", "(band)", "(character)", "(opera)",
+                            "(miniseries)", "(web series)", "(soundtrack)")
+ENTERTAINMENT_OPENING = (
+    "is a musical", "is an american musical", "is a film", "is an american film",
+    "is a television series", "is an american television", "is a tv series",
+    "is a novel", "is a book", "is a song", "is an album", "is a play",
+    "is a video game", "is a fictional character", "is a fictional",
+    "is an opera", "is a rock band", "is an american band", "is a band",
+    "is a singer", "is an actor", "is an actress", "is a rapper",
+    "is a miniseries", "is a web series", "is a soundtrack",
+    "is a comedy film", "is a drama film", "is a horror film",
+    "is a documentary film", "is an animated film", "is a feature film",
+)
+# A topic fits Vyntra when the title/opening shows one of these niche signals
+# (psychology/mind, mystery/unsolved, space, tech/AI, strange history/science).
+NICHE_SIGNAL_WORDS = (
+    "brain", "mind", "memory", "psycholog", "mental", "dream", "sleep",
+    "illusion", "perception", "behavior", "behaviour", "habit", "forget",
+    "conscious", "delusion", "syndrome", "phantom", "cognitive",
+    "mystery", "unsolved", "disappear", "strange", "unexplained", "incident",
+    "missing", "secret", "hidden", "curse", "ghost", "signal", "manuscript",
+    "phenomenon", "phenomena",
+    "space", "planet", "star", "galaxy", "universe", "moon", "mars",
+    "astronom", "cosmic", "telescope", "orbit", "asteroid", "comet",
+    "ocean", "deep sea", "earthquake", "volcano", "animal", "creature",
+    "internet", "artificial intelligence", "robot", "computer", "technology",
+    "online", "algorithm", "digital", "software",
+    "ancient", "century", "empire", "archaeolog", "history", "historical",
+    "experiment", "science", "scientific", "physics", "quantum", "energy",
+    "disease", "virus", "human body", "evolution", "fossil",
+)
+PHRASE_STOPWORDS = {"why", "what", "how", "when", "where", "who", "the", "and",
+                    "for", "with", "that", "this", "from", "into", "your",
+                    "you", "are", "was", "were", "does", "did", "can", "things",
+                    "thing", "people", "really", "actually"}
+
+
+def topic_guard_reason(title, text, phrase=""):
+    """Returns a reject reason when an article is entertainment or off-niche /
+    unrelated to the search phrase, else None. Checked on title + opening."""
+    t = _norm(title)
+    for tag in ENTERTAINMENT_TITLE_TAGS:
+        if t.endswith(tag):
+            return f"entertainment work {tag}"
+    opening = _norm((text or "")[:900])
+    for marker in ENTERTAINMENT_OPENING:
+        if marker in opening:
+            return f"entertainment work ('{marker}')"
+    haystack = t + " " + _norm((text or "")[:1500])
+    if any(w in haystack for w in NICHE_SIGNAL_WORDS):
+        return None
+    # No niche signal: still accept when the title clearly matches the phrase.
+    phrase_words = {w for w in re.findall(r"[a-z']+", _norm(phrase))
+                    if len(w) > 3 and w not in PHRASE_STOPWORDS}
+    title_words = set(re.findall(r"[a-z']+", t))
+    if phrase_words and (phrase_words & title_words):
+        return None
+    return "off-niche / unrelated to search phrase"
+
+
 def _wiki_query(params):
     params = dict(params, action="query", format="json", formatversion=2)
     r = requests.get("https://en.wikipedia.org/w/api.php", headers=UA, timeout=30, params=params)
@@ -173,10 +273,11 @@ def wiki_extract(title):
     return pages[0].get("title", title), (pages[0].get("extract") or "")[:6000]
 
 
-def _judge(candidate, history_norm, phrase):
+def _judge(candidate, history_norm, phrase, pool=None):
     """Logs one topic try. Title checks first (no API call wasted on bad titles),
-    then the extract is fetched and its length judged. On accept, candidate
-    carries the resolved title and text. Returns True/False."""
+    then the extract is fetched and its length and niche fit judged. On accept,
+    candidate carries the resolved title and text. A long article rejected only
+    by the topic guard is appended to pool (last-resort fallback). True/False."""
     title = candidate["title"]
     reason = bad_title_reason(title, candidate.get("disambiguation"))
     if reason is None and _norm(title) in history_norm:
@@ -200,6 +301,13 @@ def _judge(candidate, history_norm, phrase):
         print(f"topic try: phrase={phrase!r} title={candidate['title']!r} chars={chars} "
               f"reject: article too short", flush=True)
         return False
+    guard = topic_guard_reason(candidate["title"], candidate["text"], phrase)
+    if guard is not None:
+        print(f"topic try: phrase={phrase!r} title={candidate['title']!r} chars={chars} "
+              f"reject: {guard}", flush=True)
+        if pool is not None and not guard.startswith("entertainment"):
+            pool.append(candidate)
+        return False
     print(f"topic try: phrase={phrase!r} title={candidate['title']!r} chars={chars} ACCEPT", flush=True)
     return True
 
@@ -214,6 +322,9 @@ def pick_topic(history):
         try:
             d = gemini(f'Niche: {niche}. Suggest 4 short search phrases (2-5 words each) for '
                        f'fascinating, specific topics regular people find relatable or curious. '
+                       f'Only real phenomena, events, science, the mind, space, technology or '
+                       f'strange history. NEVER entertainment: no shows, films, musicals, books, '
+                       f'songs, albums, bands, fictional characters or celebrities. '
                        f'These are search phrases, NOT exact article titles. '
                        f'Do not repeat any of these topics: {used}. '
                        f'Return JSON: {{"phrases": ["phrase one", "phrase two", "phrase three", "phrase four"]}}')
@@ -238,9 +349,12 @@ def pick_topic(history):
             for cand in candidates:
                 if _judge(cand, history_norm, phrase):
                     return cand["title"], cand["text"]
-    # Final fallback: random long articles. A posted video beats a failed run.
+    # Final fallback: random long articles, niche guard still applied. A
+    # posted video beats a failed run, so an off-niche (never entertainment)
+    # article is accepted only after every niche-fitting option failed.
     print("topic try: all phrase rounds failed, using random-article fallback", flush=True)
     best = None
+    pool = []
     for round_no in range(6):
         try:
             candidates = wiki_random(10)
@@ -249,7 +363,7 @@ def pick_topic(history):
             time.sleep(5)
             continue
         for cand in candidates:
-            if _judge(cand, history_norm, "(random fallback)"):
+            if _judge(cand, history_norm, "(random fallback)", pool=pool):
                 if len(cand["text"]) > 1500:
                     return cand["title"], cand["text"]
                 if best is None or len(cand["text"]) > len(best["text"]):
@@ -259,22 +373,76 @@ def pick_topic(history):
     if best is not None:
         print(f"topic try: fallback accepted shorter article {best['title']!r} chars={len(best['text'])}", flush=True)
         return best["title"], best["text"]
+    if pool:
+        cand = max(pool, key=lambda c: len(c["text"]))
+        print(f"topic try: fallback last resort, off-niche article {cand['title']!r} "
+              f"chars={len(cand['text'])} (no niche-fitting topic found)", flush=True)
+        return cand["title"], cand["text"]
     raise RuntimeError("no topic found even after random fallback (Wikipedia unreachable?)")
 
 
 # ============================ SCRIPT ============================
 BANNED_KEYWORD_WORDS = ("empty", "desk", "green screen", "greenscreen", "blank", "office room",
-                        "empty room", "wall", "background", "abstract", "still life", "no people")
-BUSY_FALLBACK_KEYWORDS = ["hand scrolling phone", "crowd walking city", "city traffic night",
-                          "people talking cafe", "train station crowd", "busy street people"]
+                        "empty room", "wall", "background", "abstract", "still life", "no people",
+                        # Abstract-only visuals: pretty lights with no subject
+                        # (test #32 scene 0 was neon bokeh, nothing to look at).
+                        "neon", "bokeh", "glowing", "glow", "particles", "light streak",
+                        "light streaks", "blurred", "blur", "gradient", "sparkles",
+                        "lens flare", "defocused", "out of focus", "colorful lights",
+                        "stage lights", "city lights", "string lights", "fairy lights")
+# A keyword must name a concrete visible subject: a person doing something,
+# an animal, an object, or a place with activity in it.
+CONCRETE_SUBJECT_WORDS = (
+    "person", "man", "woman", "people", "crowd", "hand", "hands", "face",
+    "eyes", "child", "children", "doctor", "scientist", "astronaut", "worker",
+    "workers", "student", "students", "audience", "passengers", "driver",
+    "animal", "dog", "cat", "bird", "fish", "whale", "shark", "horse",
+    "phone", "computer", "robot", "train", "car", "cars", "traffic", "bus",
+    "plane", "ship", "boat", "rocket", "telescope", "microscope", "machine", "clock",
+    "city", "street", "station", "cafe", "market", "hospital", "school",
+    "laboratory", "lab", "library", "museum", "ocean", "waves", "river",
+    "mountain", "forest", "desert", "island", "planet", "moon", "earth",
+    "brain", "heart", "skeleton", "skull", "book", "books", "letter",
+    "letters", "map", "door", "stairs", "bridge", "tunnel", "cave", "ruins",
+    "castle", "village", "farm", "factory", "airport", "harbor", "beach",
+)
+BUSY_FALLBACK_KEYWORDS = ["closeup hands scrolling phone", "golden hour city crowd",
+                          "closeup woman eyes", "people talking cafe",
+                          "train station crowd", "sunset busy street people"]
+NICHE_FALLBACK_KEYWORDS = {
+    "psychology": ["closeup woman eyes", "person looking mirror", "closeup man face thinking",
+                   "woman smiling sunlight cafe", "child playing colorful toys",
+                   "doctor examining patient"],
+    "mystery": ["person walking foggy street", "closeup hands old letters",
+                "man exploring cave torch", "dramatic waves crashing rocks",
+                "person reading old map", "golden hour mountain person"],
+    "space": ["astronaut space station", "telescope starry night sky", "rocket launching sky",
+              "planet earth space", "scientist looking telescope", "moon surface astronaut"],
+    "tech": ["closeup hands scrolling phone", "person typing computer", "robot moving laboratory",
+             "closeup face smartphone light", "scientist working computer",
+             "golden hour city traffic"],
+    "history": ["people walking old town", "closeup hands ancient book",
+                "castle ruins golden hour", "museum visitors exhibits",
+                "old train station crowd", "person exploring ancient ruins"],
+}
 
 
-def sanitize_keyword(keyword, scene_index=0):
-    """Footage must be busy and moving. Empty/static subjects kill retention."""
+def sanitize_keyword(keyword, scene_index=0, topic=""):
+    """Footage must show a concrete, busy, moving subject. Empty rooms and
+    abstract light effects kill retention (Facebook feedback + test #32)."""
     kw = re.sub(r"\s+", " ", str(keyword or "").strip().lower())
-    if not kw or any(b in kw for b in BANNED_KEYWORD_WORDS):
-        replacement = BUSY_FALLBACK_KEYWORDS[scene_index % len(BUSY_FALLBACK_KEYWORDS)]
-        print(f"keyword fix: scene {scene_index} {keyword!r} -> {replacement!r} (busy/moving required)", flush=True)
+    reason = None
+    if not kw:
+        reason = "empty keyword"
+    elif any(b in kw for b in BANNED_KEYWORD_WORDS):
+        reason = "banned/abstract keyword"
+    elif not any(re.search(rf"\b{re.escape(w)}\b", kw) for w in CONCRETE_SUBJECT_WORDS):
+        reason = "no concrete subject"
+    if reason is not None:
+        fallbacks = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS) \
+            if topic else BUSY_FALLBACK_KEYWORDS
+        replacement = fallbacks[scene_index % len(fallbacks)]
+        print(f"keyword fix: scene {scene_index} {keyword!r} -> {replacement!r} ({reason}; concrete subject required)", flush=True)
         return replacement
     return kw
 
@@ -288,9 +456,15 @@ GENERIC_ENDINGS = ("what do you think", "tell me in the comments", "comment belo
                    "let me know", "what are your thoughts")
 
 
-def validate_hook(text):
+HOOK_ENTERTAINMENT_WORDS = ("show", "movie", "film", "song", "album", "celebrity",
+                            "actor", "actress", "singer", "episode", "season",
+                            "musical", "novel", "tv")
+
+
+def validate_hook(text, topic=""):
     """Returns a reject reason for a weak scene-1 hook, else None. A strong hook
-    is personal (You/Your), 4-7 words, and carries threat or curiosity."""
+    is personal (You/Your), 4-7 words, and carries threat or curiosity. Hooks
+    about shows/media are off-brand unless the topic truly is that."""
     words = re.findall(r"[A-Za-z']+", str(text or ""))
     if not words:
         return "empty hook"
@@ -298,6 +472,11 @@ def validate_hook(text):
         return "does not start with You/Your"
     if not (4 <= len(words) <= 7):
         return f"{len(words)} words, need 4-7"
+    lowered = {w.lower() for w in words}
+    topic_words = {w.lower() for w in re.findall(r"[A-Za-z']+", str(topic or ""))}
+    media = lowered & set(HOOK_ENTERTAINMENT_WORDS)
+    if media and not (media & topic_words):
+        return f"entertainment hook ({sorted(media)[0]!r}), off-brand for this topic"
     low = " " + " ".join(w.lower() for w in words) + " "
     if not any(f" {w} " in low or f" {w}" in low for w in HOOK_TENSION_WORDS) and "?" not in str(text):
         return "no threat/curiosity word (too general)"
@@ -337,7 +516,8 @@ RULES:
 - Scene 1 (4 to 7 words ONLY): MUST start with "You" or "Your" and feel like a warning
   or a secret about the viewer, like "Your brain is lying to you", "You talk to bots
   every day", "Your phone is watching you". It must carry threat or curiosity, never a
-  general fact. Never lines like "What if the internet is fake?" Voice starts frame 1.
+  general fact. Never lines like "What if the internet is fake?" Never mention
+  shows, movies, songs, celebrities or entertainment. Voice starts frame 1.
 - Scene 2 (max 7 words): the twist, like "And you can't tell." Together scenes 1-2 give
   a clear payoff promise inside the first 5 seconds.
 - Middle scenes: the story or facts, one simple idea per scene, fastest payoff first.
@@ -345,14 +525,26 @@ RULES:
   like hook "Your brain is lying to you" -> ending "So is your brain lying to you too?"
   Never generic endings like "What do you think?" No outro, no goodbye.
 - 75 to 95 words total, 6 to 8 scenes. This is strict: count the words.
+  Scene 1 is 4-7 words and scene 2 max 7, so every middle scene MUST be
+  13 to 16 words (two short sentences) or the total will be too short.
+  A script under 75 words will be rejected and sent back.
 - Title: max 60 chars, simple words, personal or curiosity-driven for a US audience,
   names the topic in words people would search. No hashtags in the title.
 {feedback}Topic: {title}.
 Each scene has "text" (1-2 short spoken sentences) and "keyword" (a 3-4 word English
-stock-footage search for BUSY, MOVING action, like "hand scrolling phone",
-"crowd walking city", "waves crashing rocks"). NEVER an empty room, clean desk,
-green screen, blank wall or still background. Scene 1 gets the strongest, most
-eye-catching moving visual of the whole video. No people's names in keywords.
+stock-footage search naming a CONCRETE visible subject doing something, like
+"hand scrolling phone", "crowd walking city", "waves crashing rocks",
+"scientist looking microscope", "person walking foggy street"). The subject
+must be a person, animal, object or place with activity. NEVER abstract
+visuals: no neon lights, bokeh, glowing background, particles, blurred lights
+or light streaks. NEVER an empty room, clean desk, green screen, blank wall
+or still background. Make footage ATTRACTIVE: prefer close-ups of faces,
+eyes and hands, dramatic or beautiful locations, strong color and light,
+visible motion, like "closeup woman eyes", "golden hour city crowd",
+"sunset ocean waves". Avoid dull, dark, muddy or generic stock. Scene 1
+gets the strongest, most eye-catching moving visual of the whole video,
+bright with a clear subject visible in the first frame, never near-black.
+No people's names in keywords.
 Return JSON: {{"title": "", "description": "2 easy sentences", "tags": ["5-8 tags"], "scenes": [{{"text": "", "keyword": ""}}]}}
 SOURCE:
 {source}""")
@@ -363,7 +555,7 @@ SOURCE:
         raise RuntimeError("Gemini returned no scenes")
     for i, sc in enumerate(scenes):
         sc["text"] = str(sc["text"]).strip()
-        sc["keyword"] = sanitize_keyword(sc.get("keyword"), i)
+        sc["keyword"] = sanitize_keyword(sc.get("keyword"), i, topic=title)
     s["scenes"] = scenes
     s["title"] = (str(s.get("title") or title).strip()[:60]) or title
     s["description"] = str(s.get("description") or f"A quick look at {title}.").strip()
@@ -372,32 +564,73 @@ SOURCE:
     return s
 
 
-def write_script(title, source):
-    """One script attempt, plus one rewrite retry if the hook is weak, the
-    ending does not loop, or the length is off target. Never blocks the post:
-    after the retry the best attempt is used and the problem logged."""
-    s = _script_once(title, source)
+def _script_problems(s, title):
     problems = []
-    hook_reason = validate_hook(s["scenes"][0]["text"])
+    hook_reason = validate_hook(s["scenes"][0]["text"], topic=title)
     if hook_reason:
         problems.append(f"scene 1 hook {s['scenes'][0]['text']!r} rejected: {hook_reason}")
     loop_reason = validate_loop_ending(s["scenes"])
     if loop_reason:
         problems.append(f"ending rejected: {loop_reason}")
     words = script_word_count(s["scenes"])
-    if not (65 <= words <= 105):
-        problems.append(f"script is {words} words, need 75-95")
-    if problems:
-        print("script retry: " + "; ".join(problems), flush=True)
+    if words < 70:
+        problems.append(f"script is only {words} words, need 75-95: add {75 - words} more "
+                        f"words by expanding middle scenes to 13-16 words each or adding "
+                        f"a scene before the ending question")
+    elif words > 105:
+        problems.append(f"script is {words} words, need 75-95: cut {words - 95} words")
+    return problems
+
+
+def _script_score(s, title):
+    """Lower is better: hook first, then length in range, then loop ending."""
+    words = script_word_count(s["scenes"])
+    score = 0
+    if validate_hook(s["scenes"][0]["text"], topic=title):
+        score += 100
+    if words < 70:
+        score += (70 - words) * 2
+    elif words > 105:
+        score += words - 105
+    if validate_loop_ending(s["scenes"]):
+        score += 10
+    return score
+
+
+def write_script(title, source):
+    """Script attempts with up to 3 retries (explicit word-count/expansion
+    feedback). The best attempt wins; a short script is accepted only after
+    all retries, logged clearly. Never blocks the post."""
+    best = None
+    feedback = ""
+    for attempt in range(4):
         try:
-            feedback = ("FIX THESE PROBLEMS from your last attempt: " + "; ".join(problems) +
-                        ". Rewrite the whole script fixing them.\n")
-            s2 = _script_once(title, source, feedback)
-            if validate_hook(s2["scenes"][0]["text"]) is None or hook_reason is not None:
-                s = s2
+            s = _script_once(title, source, feedback)
         except Exception as e:
-            print(f"script retry failed ({e}); keeping first attempt", flush=True)
-    hook_reason = validate_hook(s["scenes"][0]["text"])
+            if best is None:
+                raise
+            print(f"script retry {attempt} failed ({e}); keeping best attempt so far", flush=True)
+            break
+        if best is None or _script_score(s, title) < _script_score(best, title):
+            best = s
+        problems = _script_problems(s, title)
+        if not problems:
+            best = s
+            break
+        if attempt < 3:
+            print(f"script retry {attempt + 1}/3: " + "; ".join(problems), flush=True)
+            feedback = ("FIX THESE PROBLEMS from your last attempt: " + "; ".join(problems) +
+                        ". Rewrite the whole script fixing them. Count the words: "
+                        "75 to 95 total.\n")
+        else:
+            print("script warning: still imperfect after 3 retries: " +
+                  "; ".join(problems) + "; using best attempt", flush=True)
+    s = best
+    words = script_word_count(s["scenes"])
+    if words < 70:
+        print(f"script warning: accepting short script ({words} words) after all "
+              f"retries; video will be shorter than target", flush=True)
+    hook_reason = validate_hook(s["scenes"][0]["text"], topic=title)
     if hook_reason:
         print(f"hook warning: {s['scenes'][0]['text']!r} ({hook_reason}); posting anyway", flush=True)
     if validate_loop_ending(s["scenes"]):
@@ -408,7 +641,6 @@ def write_script(title, source):
     print(f"Script: {script_word_count(s['scenes'])} words, {len(s['scenes'])} scenes, "
           f"hook={s['scenes'][0]['text']!r}", flush=True)
     return s
-
 
 NICHE_KEYWORDS = {
     "psychology": ("brain", "mind", "delusion", "memory", "dream", "psychology",
@@ -525,8 +757,9 @@ def build_ass(text, boundaries, scene_duration):
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         # Primary (sung) = yellow, Secondary (unsung) = white, outline black.
+        # Alignment 2 + MarginV 260 = lower-third safe area, faces stay visible.
         "Style: Cap,Montserrat ExtraBold,54,&H0000E6FF,&H00FFFFFF,&H00000000,&H64000000,"
-        "-1,0,0,0,100,100,0,0,1,5,2,5,40,40,0,1\n\n"
+        "-1,0,0,0,100,100,0,0,1,5,2,2,40,40,260,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         f"Dialogue: 0,0:00:00.00,{end_ts},Cap,,0,0,0,,{{\\fad(0,60)}}" + "\\N".join(body_lines) + "\n"
@@ -565,7 +798,12 @@ def pexels(keyword, out):
             print("footage warning:", last_err, flush=True)
             continue
         fresh = [v for v in vids if v.get("id") not in USED_FOOTAGE_IDS]
-        for v in random.sample(fresh, len(fresh)) if fresh else []:
+        # Prefer higher-resolution clips (sharper, more attractive), random
+        # among the best few so videos do not all look the same.
+        fresh.sort(key=lambda v: (v.get("width") or 0) * (v.get("height") or 0), reverse=True)
+        top = fresh[:6]
+        random.shuffle(top)
+        for v in top + fresh[6:]:
             files = [f for f in v.get("video_files", [])
                      if f.get("width") and 540 <= f["width"] <= 1440 and f.get("file_type") == "video/mp4"]
             files.sort(key=lambda f: abs(f["width"] - 720))
@@ -588,30 +826,68 @@ def pexels(keyword, out):
     raise RuntimeError(f"no footage for {keyword!r} ({last_err})")
 
 
+def grade_filter():
+    """Light cinematic grade: saturation/contrast/brightness lift + subtle
+    vignette. Returns '' when the grade is effectively disabled."""
+    parts = []
+    if (abs(GRADE_SATURATION - 1) > 0.001 or abs(GRADE_CONTRAST - 1) > 0.001
+            or abs(GRADE_BRIGHTNESS) > 0.001):
+        parts.append(f"eq=saturation={GRADE_SATURATION:.3f}:contrast={GRADE_CONTRAST:.3f}"
+                     f":brightness={GRADE_BRIGHTNESS:.3f}")
+    if GRADE_VIGNETTE > 0.001:
+        parts.append(f"vignette=angle={GRADE_VIGNETTE:.3f}")
+    return ",".join(parts)
+
+
 def render_shot(clip, out, seconds, zoom_total):
-    """One shot: fill 720x1280 and zoom in smoothly for the whole shot."""
+    """One shot: fill 720x1280, zoom in smoothly, light cinematic grade.
+    Falls back to ungraded if the grade filter fails for any reason."""
     frames = max(1, round(seconds * 30))
     try:
         clip_dur = dur(str(clip))
     except Exception:
         clip_dur = seconds
     start = random.uniform(0, max(0.0, clip_dur - seconds)) if clip_dur > seconds + 0.5 else 0.0
-    vf = ("scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,fps=30,"
-          f"zoompan=z='1+{zoom_total:.4f}*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-          f":d=1:s=720x1280:fps=30,setsar=1")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.2f}",
-                    "-stream_loop", "-1", "-i", str(clip), "-t", f"{seconds:.2f}",
-                    "-vf", vf, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
-                    "-pix_fmt", "yuv420p", "-r", "30", str(out)], check=True)
+    base_vf = ("scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,fps=30,"
+               f"zoompan=z='1+{zoom_total:.4f}*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+               f":d=1:s=720x1280:fps=30,setsar=1")
+    grade = grade_filter()
+    attempts = [base_vf + ("," + grade if grade else "")]
+    if grade:
+        attempts.append(base_vf)
+    last_err = None
+    for vf in attempts:
+        try:
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.2f}",
+                            "-stream_loop", "-1", "-i", str(clip), "-t", f"{seconds:.2f}",
+                            "-vf", vf, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                            "-pix_fmt", "yuv420p", "-r", "30", str(out)],
+                           check=True, capture_output=True, text=True, timeout=300)
+            return
+        except Exception as e:
+            last_err = e
+            print(f"grade warning: render with vf={vf[-60:]!r} failed ({e}); retrying", flush=True)
+    raise RuntimeError(f"render_shot failed graded and ungraded: {last_err}")
 
 
 def render_gradient_shot(out, seconds):
-    """Last-resort moving visual if every footage download fails (never blocks the post)."""
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
-                    "-i", f"gradients=size=720x1280:rate=30:duration={seconds:.2f}"
-                          ":c0=0x0B1D3A:c1=0x3A0B2E:c2=0x0B3A2A:c3=0x2E2A0B:speed=0.02",
-                    "-t", f"{seconds:.2f}", "-an", "-c:v", "libx264", "-preset", "veryfast",
-                    "-crf", "26", "-pix_fmt", "yuv420p", "-r", "30", str(out)], check=True)
+    """Last-resort moving visual if every footage download fails (never blocks
+    the post). Bright jewel tones, never near-black."""
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
+           "-i", f"gradients=size=720x1280:rate=30:duration={seconds:.2f}"
+                 ":c0=0x1D4E89:c1=0x7A1E5A:c2=0x14705A:c3=0x8A5A14:speed=0.02",
+           "-t", f"{seconds:.2f}", "-an", "-c:v", "libx264", "-preset", "veryfast",
+           "-crf", "26", "-pix_fmt", "yuv420p", "-r", "30", str(out)]
+    grade = grade_filter()
+    if grade:
+        graded = cmd[:]
+        graded[graded.index("-t"):graded.index("-t")] = ["-vf", grade]
+        try:
+            subprocess.run(graded, check=True, capture_output=True, text=True, timeout=120)
+            return
+        except Exception as e:
+            print(f"grade warning: gradient grade failed ({e}); ungraded fallback", flush=True)
+    subprocess.run(cmd, check=True)
 
 
 def render_scene(i, scene):
@@ -661,7 +937,7 @@ def render_scene(i, scene):
         lines = textwrap.wrap(scene["text"].upper(), 16)
         fs = min(52, int(560 / (0.82 * max(len(l) for l in lines))))
         lh = int(fs * 1.3)
-        y0 = int(1280 * 0.5 - len(lines) * lh / 2)
+        y0 = int(1280 * 0.72 - len(lines) * lh / 2)  # lower-third safe area
         vf = "fps=30,setsar=1"
         for j, line in enumerate(lines):
             lf = W / f"cap{i}_{j}.txt"
