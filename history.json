@@ -25,7 +25,8 @@
   "Dead man's switch",
   "Procrastination",
   "Pareidolia",
-  "Hadestown"
+  "Hadestown",
+  "Spontaneous human combustion"
  ],
  "results": [
   {
@@ -35,6 +36,16 @@
    "title": "Your favorite hit show hides a dark secret",
    "hook": "Your favorite hit show hides a secret.",
    "duration_s": 20.3,
+   "upload": false,
+   "platforms": {}
+  },
+  {
+   "ts_pkt": "2026-12-20 17:04",
+   "topic": "Spontaneous human combustion",
+   "niche": "mystery",
+   "title": "Your Body Might Suddenly Catch Fire",
+   "hook": "Your body is hiding a terrifying secret.",
+   "duration_s": 34.9,
    "upload": false,
    "platforms": {}
   }
