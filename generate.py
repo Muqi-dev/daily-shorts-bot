@@ -17,8 +17,9 @@ v3 changes (2026-12-20, from Facebook retention feedback + the failed morning ru
 v4 changes (2026-12-20, handler improvements):
 4. Stronger hook: scene 1 must feel personal with threat/curiosity ("Your brain
    is lying to you right now"), validated in code with one Gemini rewrite retry.
-5. Pace: voice +8% by default, tighter scene pads, script length calibrated to
-   land a typical render at 28-34 seconds.
+5. Pace: deep narrator voice (en-US-ChristopherNeural) at +3%, pitch -5Hz,
+   tighter scene pads; typical render ~35 seconds. Falls back to GuyNeural
+   if the main voice fails, so posting never blocks.
 6. Word-by-word karaoke captions (spoken word yellow, rest white) synced from
    Edge-TTS word boundaries, with proportional timing and whole-line fallbacks.
 7. Loop ending: last line is a question that connects back to the hook.
@@ -60,8 +61,12 @@ NICHES = [
 GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 PEXELS_KEY = os.environ["PEXELS_API_KEY"]
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-VOICE = os.environ.get("VOICE", "en-US-GuyNeural")
-RATE = os.environ.get("VOICE_RATE", "+8%")
+# Deep American narrator voice for the mystery niche (Muqeet: the sped-up
+# Guy voice had no enjoyment). Slightly slower + lower pitch for gravitas.
+VOICE = os.environ.get("VOICE", "en-US-ChristopherNeural")
+RATE = os.environ.get("VOICE_RATE", "+3%")
+PITCH = os.environ.get("VOICE_PITCH", "-5Hz")
+FALLBACK_VOICE = "en-US-GuyNeural"  # used only if the main voice fails
 PRIVACY = os.environ.get("PRIVACY", "private")
 UPLOAD = os.environ.get("UPLOAD", "true").lower() == "true"
 # Music sits this many dB below the measured voice level. Smaller = louder music
@@ -675,12 +680,20 @@ def tts(text, path):
     to proportional timing when this returns []."""
     import edge_tts
 
-    async def run():
+    async def run(voice, rate, pitch):
         boundaries = []
+        kwargs = {"rate": rate, "boundary": "WordBoundary"}
+        if pitch:
+            kwargs["pitch"] = pitch
         try:
-            comm = edge_tts.Communicate(text, VOICE, rate=RATE, boundary="WordBoundary")
+            comm = edge_tts.Communicate(text, voice, **kwargs)
         except TypeError:
-            comm = edge_tts.Communicate(text, VOICE, rate=RATE)
+            kwargs.pop("pitch", None)  # older edge-tts without pitch support
+            try:
+                comm = edge_tts.Communicate(text, voice, **kwargs)
+            except TypeError:
+                kwargs.pop("boundary", None)
+                comm = edge_tts.Communicate(text, voice, **kwargs)
         with open(path, "wb") as f:
             async for chunk in comm.stream():
                 if chunk.get("type") == "audio":
@@ -691,13 +704,17 @@ def tts(text, path):
                     boundaries.append((str(chunk.get("text", "")), start, end))
         return boundaries
 
-    for i in range(3):
+    attempts = [(VOICE, RATE, PITCH)] * 3
+    if VOICE != FALLBACK_VOICE:
+        attempts += [(FALLBACK_VOICE, "+3%", None)] * 2
+    for voice, rate, pitch in attempts:
         try:
-            boundaries = asyncio.run(run())
+            boundaries = asyncio.run(run(voice, rate, pitch))
             if os.path.getsize(path) > 1000:
+                print(f"voice: {voice} rate={rate} pitch={pitch or 'default'}")
                 return boundaries
         except Exception as e:
-            print("edge-tts failed:", e)
+            print(f"edge-tts failed ({voice}):", e)
             time.sleep(5)
     print("falling back to gTTS")
     from gtts import gTTS
