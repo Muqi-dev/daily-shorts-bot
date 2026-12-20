@@ -261,8 +261,12 @@ def post_all(path, title, desc, tags, results=None):
             results[name] = ("SKIPPED", "secrets not set")
             continue
         try:
-            print(f"{name}: OK ->", fn(path, caption))
-            results[name] = ("OK", "queued in Buffer" if name == "TikTok" else "")
+            posted_id = fn(path, caption)
+            print(f"{name}: OK ->", posted_id)
+            # Keep the post ID in results so the analytics record can join
+            # views to this exact post later.
+            results[name] = ("OK", f"queued in Buffer, id={posted_id}" if name == "TikTok"
+                             else str(posted_id or ""))
         except Exception as e:
             print(f"{name}: FAILED ->", e)
             results[name] = ("FAILED", short_reason(e))
