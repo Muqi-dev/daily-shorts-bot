@@ -41,8 +41,8 @@ v4.1 changes (2026-12-20, from test run #32 review):
 13. Hook guard: hooks referencing shows/media/entertainment are rejected
     unless the topic truly is that.
 14. Attractive footage: close-ups/dramatic locations preferred, higher-res
-    Pexels clips preferred, light cinematic grade (saturation/contrast/
-    brightness lift + subtle vignette, env-tunable, ungraded fallback),
+    Pexels clips preferred, visible cinematic grade (saturation/contrast
+    lift + S-curve + sharpening + vignette, env-tunable, ungraded fallback),
     captions in the lower-third safe area so faces stay visible.
 
 Change the SETTINGS block below to change niche, voice or music level."""
@@ -79,13 +79,17 @@ def _env_float(name, default, lo, hi):
         return default
 
 
-# Light cinematic grade so stock footage looks attractive, not dull/dark.
-# Env-tunable; set GRADE_SATURATION=1 GRADE_CONTRAST=1 GRADE_BRIGHTNESS=0
-# GRADE_VIGNETTE=0 to disable. Render falls back to ungraded on any failure.
-GRADE_SATURATION = _env_float("GRADE_SATURATION", 1.18, 0.5, 2.0)
-GRADE_CONTRAST = _env_float("GRADE_CONTRAST", 1.04, 0.5, 1.5)
-GRADE_BRIGHTNESS = _env_float("GRADE_BRIGHTNESS", 0.05, -0.2, 0.2)
-GRADE_VIGNETTE = _env_float("GRADE_VIGNETTE", 0.30, 0.0, 1.2)  # vignette angle rad
+# Clearly visible cinematic grade so stock footage looks attractive, not
+# dull/dark (v4.1 defaults were too subtle to see). Env-tunable; set
+# GRADE_SATURATION=1 GRADE_CONTRAST=1 GRADE_BRIGHTNESS=0 GRADE_VIGNETTE=0
+# GRADE_CURVE=0 GRADE_UNSHARP=0 to disable. Render falls back to ungraded
+# on any failure.
+GRADE_SATURATION = _env_float("GRADE_SATURATION", 1.35, 0.5, 2.0)
+GRADE_CONTRAST = _env_float("GRADE_CONTRAST", 1.12, 0.5, 1.5)
+GRADE_BRIGHTNESS = _env_float("GRADE_BRIGHTNESS", 0.03, -0.2, 0.2)
+GRADE_VIGNETTE = _env_float("GRADE_VIGNETTE", 0.35, 0.0, 1.2)  # vignette angle rad
+GRADE_CURVE = _env_float("GRADE_CURVE", 1.0, 0.0, 1.0)  # 1 = mild S-curve on
+GRADE_UNSHARP = _env_float("GRADE_UNSHARP", 0.6, 0.0, 2.0)  # luma sharpen amount
 # =========================================================
 
 UA = {"User-Agent": "faceless-shorts-bot/3.0"}
@@ -827,13 +831,18 @@ def pexels(keyword, out):
 
 
 def grade_filter():
-    """Light cinematic grade: saturation/contrast/brightness lift + subtle
-    vignette. Returns '' when the grade is effectively disabled."""
+    """Cinematic grade: saturation/contrast/brightness lift, mild S-curve,
+    light sharpening and vignette. Applied to footage only, before captions
+    are burned in. Returns '' when the grade is effectively disabled."""
     parts = []
     if (abs(GRADE_SATURATION - 1) > 0.001 or abs(GRADE_CONTRAST - 1) > 0.001
             or abs(GRADE_BRIGHTNESS) > 0.001):
         parts.append(f"eq=saturation={GRADE_SATURATION:.3f}:contrast={GRADE_CONTRAST:.3f}"
                      f":brightness={GRADE_BRIGHTNESS:.3f}")
+    if GRADE_CURVE > 0.001:
+        parts.append("curves=preset=medium_contrast")
+    if GRADE_UNSHARP > 0.001:
+        parts.append(f"unsharp=5:5:{GRADE_UNSHARP:.2f}:5:5:0.0")
     if GRADE_VIGNETTE > 0.001:
         parts.append(f"vignette=angle={GRADE_VIGNETTE:.3f}")
     return ",".join(parts)
