@@ -7,10 +7,64 @@ GV = os.environ.get("GRAPH_VERSION", "v24.0")
 G = f"https://graph.facebook.com/{GV}"
 
 
+def graph_error(r):
+    """Formats a Graph API error with code/subcode so reports name the exact
+    failure (e.g. code 190 = token expired/invalid) instead of just FAILED.
+    Never includes token values."""
+    try:
+        e = r.json().get("error", {})
+    except Exception:
+        e = {}
+    if e:
+        parts = [f"Graph error code={e.get('code')}"]
+        if e.get("error_subcode"):
+            parts.append(f"subcode={e['error_subcode']}")
+        if e.get("type"):
+            parts.append(f"type={e['type']}")
+        msg = e.get("message", "")
+        if e.get("error_user_msg"):
+            msg += " | " + e["error_user_msg"]
+        parts.append(msg)
+        if e.get("fbtrace_id"):
+            parts.append(f"(fbtrace {e['fbtrace_id']})")
+        return " ".join(str(x) for x in parts if x)
+    return f"HTTP {r.status_code}: {r.text[:300]}"
+
+
 def chk(r):
     if r.status_code >= 300:
-        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:400]}")
+        raise RuntimeError(graph_error(r))
     return r
+
+
+def preflight_meta():
+    """Logs whose token this is and whether the Page/IG ids are reachable,
+    before uploading. IDs and names only, never token values. Non-fatal:
+    posting is still attempted so a preflight hiccup cannot block a post."""
+    tok = os.environ.get("META_PAGE_TOKEN")
+    if not tok:
+        print("Meta preflight: META_PAGE_TOKEN not set, Facebook/Instagram will be skipped")
+        return
+    page = os.environ.get("META_PAGE_ID", "")
+    if page and not page.isdigit():
+        print(f"Meta preflight WARNING: META_PAGE_ID={page!r} is not numeric; "
+              "it should be the numeric Page ID, not a username/profile link")
+    checks = [("token owner (/me)", f"{G}/me", {"fields": "id,name"})]
+    if page:
+        checks.append(("Facebook Page", f"{G}/{page}", {"fields": "id,name"}))
+    ig = os.environ.get("IG_USER_ID")
+    if ig:
+        checks.append(("Instagram account", f"{G}/{ig}", {"fields": "id,username"}))
+    for label, url, params in checks:
+        try:
+            r = requests.get(url, params=dict(params, access_token=tok), timeout=30)
+            if r.status_code < 300:
+                j = r.json()
+                print(f"Meta preflight OK: {label} id={j.get('id')} name={j.get('name') or j.get('username')}")
+            else:
+                print(f"Meta preflight FAILED: {label}: {graph_error(r)}")
+        except Exception as e:
+            print(f"Meta preflight FAILED: {label}: {e}")
 
 
 def make_hashtags(tags):
@@ -24,12 +78,14 @@ def post_facebook(path, caption):
     r = chk(requests.post(f"{G}/{page}/video_reels", data={"upload_phase": "start", "access_token": tok}, timeout=60))
     j = r.json()
     vid, up = j["video_id"], j["upload_url"]
+    print(f"Facebook: upload session started, video_id={vid}")
     size = os.path.getsize(path)
     with open(path, "rb") as f:
         chk(requests.post(up, headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(size)}, data=f, timeout=600))
     chk(requests.post(f"{G}/{page}/video_reels", timeout=120, data={
         "upload_phase": "finish", "video_id": vid, "video_state": "PUBLISHED",
         "description": caption, "access_token": tok}))
+    print(f"Facebook: published, video_id={vid}")
     return vid
 
 
@@ -40,6 +96,7 @@ def post_instagram(path, caption):
         "share_to_feed": "true", "access_token": tok}))
     j = r.json()
     cid, up = j["id"], j["uri"]
+    print(f"Instagram: upload container created, id={cid}")
     size = os.path.getsize(path)
     with open(path, "rb") as f:
         chk(requests.post(up, headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(size)}, data=f, timeout=600))
@@ -147,13 +204,21 @@ def list_buffer_channels():
 
 
 def short_reason(e):
-    """Turns a long API error into one short readable line."""
+    """Turns a long API error into one readable line, keeping the Graph
+    error code/subcode so the Telegram report names the exact failure."""
     s = str(e)
-    m = re.search(r'"message"\s*:\s*"([^"]+)"', s)
-    msg = m.group(1) if m else s
-    if '"code":190' in s or "OAuthException" in s:
-        msg = "Meta token invalid/expired (code 190): make a new META_PAGE_TOKEN. " + msg
-    return msg[:220]
+    if s.startswith("Graph error"):
+        msg = s
+    else:
+        m = re.search(r'"message"\s*:\s*"([^"]+)"', s)
+        msg = m.group(1) if m else s
+    if "code=190" in s or '"code":190' in s:
+        msg = "Meta token invalid/expired: make a new System User token and update the META_PAGE_TOKEN secret. " + msg
+    elif "code=100" in s:
+        msg = "Meta rejected a parameter: check META_PAGE_ID is the numeric Page ID and IG_USER_ID is correct. " + msg
+    elif "code=200" in s or "code=10 " in s:
+        msg = "Meta permission missing: the token needs pages_manage_posts / instagram_content_publish. " + msg
+    return msg[:350]
 
 
 def send_alert(text):
@@ -182,6 +247,7 @@ def send_report(title, results):
 def post_all(path, title, desc, tags, results=None):
     """Posts everywhere, fills `results` (name -> (status, detail)) and sends one status report to Telegram."""
     results = results if results is not None else {}
+    preflight_meta()
     caption = f"{title}\n\n{desc}\n\n{make_hashtags(tags)}"
     jobs = (
         ("Facebook", post_facebook, ["META_PAGE_ID", "META_PAGE_TOKEN"]),
