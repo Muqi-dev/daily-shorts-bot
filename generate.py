@@ -45,6 +45,10 @@ v4.1 changes (2026-12-20, from test run #32 review):
     Pexels clips preferred, visible cinematic grade (saturation/contrast
     lift + S-curve + sharpening + vignette, env-tunable, ungraded fallback),
     captions in the lower-third safe area so faces stay visible.
+15. Footage relevance (run #34, Phantom island got generic faces + a doctor):
+    keywords must depict the topic/scene subject; generic face close-ups are
+    only for person/mind/body topics, fallbacks are niche/topic-aware, and
+    cross-niche subjects (doctor for a non-medical topic) are replaced.
 
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
@@ -406,39 +410,87 @@ CONCRETE_SUBJECT_WORDS = (
     "eyes", "child", "children", "doctor", "scientist", "astronaut", "worker",
     "workers", "student", "students", "audience", "passengers", "driver",
     "animal", "dog", "cat", "bird", "fish", "whale", "shark", "horse",
-    "phone", "computer", "robot", "train", "car", "cars", "traffic", "bus",
+    "phone", "smartphone", "computer", "robot", "train", "car", "cars", "traffic", "bus",
     "plane", "ship", "boat", "rocket", "telescope", "microscope", "machine", "clock",
-    "city", "street", "station", "cafe", "market", "hospital", "school",
+    "city", "town", "street", "station", "cafe", "market", "hospital", "school",
     "laboratory", "lab", "library", "museum", "ocean", "waves", "river",
     "mountain", "forest", "desert", "island", "planet", "moon", "earth",
     "brain", "heart", "skeleton", "skull", "book", "books", "letter",
     "letters", "map", "door", "stairs", "bridge", "tunnel", "cave", "ruins",
     "castle", "village", "farm", "factory", "airport", "harbor", "beach",
+    "flames", "fire", "wood", "snow", "stars", "head", "mirror",
 )
-BUSY_FALLBACK_KEYWORDS = ["closeup hands scrolling phone", "golden hour city crowd",
-                          "closeup woman eyes", "people talking cafe",
+BUSY_FALLBACK_KEYWORDS = ["ocean waves crashing rocks", "golden hour city crowd",
+                          "hands holding old map", "people walking old town",
                           "train station crowd", "sunset busy street people"]
 NICHE_FALLBACK_KEYWORDS = {
     "psychology": ["closeup woman eyes", "person looking mirror", "closeup man face thinking",
                    "woman smiling sunlight cafe", "child playing colorful toys",
-                   "doctor examining patient"],
-    "mystery": ["person walking foggy street", "closeup hands old letters",
-                "man exploring cave torch", "dramatic waves crashing rocks",
-                "person reading old map", "golden hour mountain person"],
+                   "hands holding head"],
+    "mystery": ["hands holding old map", "island ocean aerial waves",
+                "explorer ship ocean storm", "person exploring ancient ruins",
+                "man exploring cave torch", "dramatic waves crashing rocks"],
     "space": ["astronaut space station", "telescope starry night sky", "rocket launching sky",
-              "planet earth space", "scientist looking telescope", "moon surface astronaut"],
-    "tech": ["closeup hands scrolling phone", "person typing computer", "robot moving laboratory",
+              "earth from space", "scientist looking telescope", "moon surface astronaut"],
+    "tech": ["closeup hands scrolling phone", "person typing computer", "robot hand laboratory",
              "closeup face smartphone light", "scientist working computer",
              "golden hour city traffic"],
-    "history": ["people walking old town", "closeup hands ancient book",
+    "history": ["hands holding old map", "people walking old town",
                 "castle ruins golden hour", "museum visitors exhibits",
-                "old train station crowd", "person exploring ancient ruins"],
+                "explorer ship ocean", "person exploring ancient ruins"],
 }
+# Generic person close-ups only fit person/mind/body topics. Run #34
+# (Phantom island) opened with generic faces and a doctor fallback.
+GENERIC_PERSON_WORDS = ("face", "eyes", "eye", "woman", "man", "person", "people",
+                        "girl", "boy", "child", "closeup", "portrait", "looking",
+                        "smiling", "thinking", "camera")
+MEDICAL_WORDS = ("doctor", "patient", "hospital", "surgeon", "nurse", "clinic")
+PERSON_TOPIC_WORDS = ("brain", "mind", "body", "face", "eyes", "memory", "dream",
+                      "sleep", "fear", "psychology", "delusion", "syndrome",
+                      "pareidolia", "phantom limb", "human", "person", "people",
+                      "combustion", "procrastination", "illusion", "voices")
+# Topic word -> footage that actually shows that subject.
+TOPIC_FOOTAGE_HINTS = (
+    (("island",), "island ocean aerial waves"),
+    (("map", "manuscript", "voynich", "letter", "book"), "hands holding old map"),
+    (("ocean", "sea", "bloop", "underwater", "ship", "boat"), "explorer ship ocean waves"),
+    (("mountain", "pass", "dyatlov", "snow"), "snowy mountain hikers storm"),
+    (("ruins", "ancient", "castle", "temple", "pyramid"), "person exploring ancient ruins"),
+    (("cave", "tunnel"), "man exploring cave torch"),
+    (("planet", "star", "galaxy", "voyager", "space", "moon", "mars"), "earth from space stars"),
+    (("signal", "radio", "telescope"), "telescope starry night sky"),
+    (("brain", "mind", "memory", "dream", "delusion", "pareidolia"), "closeup woman eyes"),
+    (("robot", "artificial", " ai ", "bots"), "robot hand laboratory"),
+    (("internet", "phone", "computer", "online"), "closeup hands scrolling phone"),
+    (("city", "town", "village", "street"), "golden hour city crowd"),
+    (("forest", "woods", "tree"), "person walking foggy forest"),
+    (("desert",), "person walking desert dunes"),
+    (("fire", "combustion", "burning"), "flames burning wood closeup"),
+)
 
 
-def sanitize_keyword(keyword, scene_index=0, topic=""):
-    """Footage must show a concrete, busy, moving subject. Empty rooms and
-    abstract light effects kill retention (Facebook feedback + test #32)."""
+def _topic_derived_keyword(topic, scene_index=0):
+    text = f" {str(topic or '').lower()} "
+    for words, kw in TOPIC_FOOTAGE_HINTS:
+        if any(w in text for w in words):
+            return kw
+    fallbacks = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS) \
+        if topic else BUSY_FALLBACK_KEYWORDS
+    return fallbacks[scene_index % len(fallbacks)]
+
+
+def _is_person_topic(topic, scene_text=""):
+    text = f"{topic} {scene_text}".lower()
+    if classify_niche(topic) == "psychology":
+        return True
+    return any(w in text for w in PERSON_TOPIC_WORDS)
+
+
+def sanitize_keyword(keyword, scene_index=0, topic="", scene_text=""):
+    """Footage must show a concrete, busy, moving subject AND match the
+    topic/scene. Empty rooms and abstract light effects kill retention
+    (Facebook feedback + test #32); generic faces/doctors on a non-person
+    topic kill relevance (run #34 Phantom island)."""
     kw = re.sub(r"\s+", " ", str(keyword or "").strip().lower())
     reason = None
     if not kw:
@@ -447,11 +499,31 @@ def sanitize_keyword(keyword, scene_index=0, topic=""):
         reason = "banned/abstract keyword"
     elif not any(re.search(rf"\b{re.escape(w)}\b", kw) for w in CONCRETE_SUBJECT_WORDS):
         reason = "no concrete subject"
+    elif topic and any(re.search(rf"\b{w}\b", kw) for w in MEDICAL_WORDS) \
+            and not any(w in f"{topic} {scene_text}".lower()
+                        for w in MEDICAL_WORDS + ("medical", "disease", "illness", "syndrome")):
+        reason = "cross-niche medical keyword for non-medical topic"
+    elif topic and not _is_person_topic(topic, scene_text):
+        kw_words = set(re.findall(r"[a-z']+", kw))
+        non_person_subjects = [w for w in CONCRETE_SUBJECT_WORDS
+                               if w not in GENERIC_PERSON_WORDS
+                               and w not in ("hand", "hands")]
+        generic_person = bool(kw_words & set(GENERIC_PERSON_WORDS)) and not any(
+            re.search(rf"\b{re.escape(w)}\b", kw) for w in non_person_subjects)
+        topic_words = {w for w in re.findall(r"[a-z']+", str(topic).lower()) if len(w) > 3}
+        relevant = bool(kw_words & topic_words)
+        if generic_person and not relevant:
+            reason = "generic face/person keyword does not match topic"
     if reason is not None:
-        fallbacks = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS) \
-            if topic else BUSY_FALLBACK_KEYWORDS
-        replacement = fallbacks[scene_index % len(fallbacks)]
-        print(f"keyword fix: scene {scene_index} {keyword!r} -> {replacement!r} ({reason}; concrete subject required)", flush=True)
+        replacement = _topic_derived_keyword(topic, scene_index) if topic \
+            else BUSY_FALLBACK_KEYWORDS[scene_index % len(BUSY_FALLBACK_KEYWORDS)]
+        # Rotate within niche list for banned/abstract so scenes differ,
+        # unless a topic hint gives a clearly matching subject.
+        if reason in ("banned/abstract keyword", "empty keyword", "no concrete subject") and topic:
+            hint = _topic_derived_keyword(topic, scene_index)
+            niche_list = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS)
+            replacement = hint if hint not in niche_list else niche_list[scene_index % len(niche_list)]
+        print(f"keyword fix: scene {scene_index} {keyword!r} -> {replacement!r} ({reason})", flush=True)
         return replacement
     return kw
 
@@ -543,14 +615,20 @@ RULES:
 Each scene has "text" (1-2 short spoken sentences) and "keyword" (a 3-4 word English
 stock-footage search naming a CONCRETE visible subject doing something, like
 "hand scrolling phone", "crowd walking city", "waves crashing rocks",
-"scientist looking microscope", "person walking foggy street"). The subject
+"scientist looking microscope", "person walking foggy street"). The keyword
+MUST depict this scene's actual subject from the topic: a phantom island
+needs "island ocean aerial waves" or "hands holding old map", a brain topic
+needs eyes/face/hands, a space topic needs telescope/planet/astronaut.
+Generic face or eyes close-ups are ONLY for scenes about a person, mind or
+body; never use them for places, objects, history, space or mystery topics.
+Never use doctors/hospitals unless the scene is medical. The subject
 must be a person, animal, object or place with activity. NEVER abstract
 visuals: no neon lights, bokeh, glowing background, particles, blurred lights
 or light streaks. NEVER an empty room, clean desk, green screen, blank wall
-or still background. Make footage ATTRACTIVE: prefer close-ups of faces,
-eyes and hands, dramatic or beautiful locations, strong color and light,
-visible motion, like "closeup woman eyes", "golden hour city crowd",
-"sunset ocean waves". Avoid dull, dark, muddy or generic stock. Scene 1
+or still background. Make footage ATTRACTIVE and ON-TOPIC: dramatic or beautiful
+locations, strong color and light, visible motion, close-ups of the actual
+subject (map, island, ocean, brain, machine), like "island ocean aerial
+waves", "golden hour city crowd", "sunset ocean waves". Avoid dull, dark, muddy or generic stock. Scene 1
 gets the strongest, most eye-catching moving visual of the whole video,
 bright with a clear subject visible in the first frame, never near-black.
 No people's names in keywords.
@@ -564,7 +642,8 @@ SOURCE:
         raise RuntimeError("Gemini returned no scenes")
     for i, sc in enumerate(scenes):
         sc["text"] = str(sc["text"]).strip()
-        sc["keyword"] = sanitize_keyword(sc.get("keyword"), i, topic=title)
+        sc["keyword"] = sanitize_keyword(sc.get("keyword"), i, topic=title, scene_text=sc["text"])
+        sc["topic"] = title
     s["scenes"] = scenes
     s["title"] = (str(s.get("title") or title).strip()[:60]) or title
     s["description"] = str(s.get("description") or f"A quick look at {title}.").strip()
@@ -653,9 +732,10 @@ def write_script(title, source):
 
 NICHE_KEYWORDS = {
     "psychology": ("brain", "mind", "delusion", "memory", "dream", "psychology",
-                   "procrastination", "pareidolia", "phantom", "syndrome", "illusion"),
+                   "procrastination", "pareidolia", "phantom limb", "syndrome", "illusion"),
     "mystery": ("mystery", "unsolved", "disappeared", "strange", "signal", "manuscript",
-                "incident", "bloop", "ghost", "curse", "lost"),
+                "incident", "bloop", "ghost", "curse", "lost", "phantom", "island",
+                "ocean", "map", "ship"),
     "space": ("space", "planet", "star", "ocean of", "voyager", "pillars", "galaxy",
               "moon", "mars", "universe", "astronaut", "rogue planet"),
     "tech": ("internet", "bots", "ai", "computer", "phone", "artificial", "robot",
@@ -801,10 +881,15 @@ def plan_shots(duration, first_scene=False):
     return [each] * n
 
 
-def pexels(keyword, out):
-    """Downloads one busy portrait clip. Tries the keyword, then busy fallbacks.
-    Never reuses a clip already used in this video. Raises only if all fail."""
-    queries = [keyword] + [q for q in BUSY_FALLBACK_KEYWORDS if q != keyword]
+def pexels(keyword, out, topic=""):
+    """Downloads one busy portrait clip. Tries the keyword, then topic/niche
+    fallbacks (never cross-niche generic faces/doctors). Never reuses a clip
+    already used in this video. Raises only if all fail."""
+    fallbacks = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS) \
+        if topic else BUSY_FALLBACK_KEYWORDS
+    hint = _topic_derived_keyword(topic) if topic else None
+    ordered = ([hint] if hint else []) + fallbacks
+    queries = [keyword] + [q for q in dict.fromkeys(ordered) if q != keyword]
     last_err = None
     for q in queries:
         try:
@@ -929,7 +1014,7 @@ def render_scene(i, scene):
     for j, shot_seconds in enumerate(shots):
         clip, shot = W / f"c{i}_{j}.mp4", W / f"shot{i}_{j}.mp4"
         try:
-            pexels(scene["keyword"], str(clip))
+            pexels(scene["keyword"], str(clip), topic=scene.get("topic", ""))
             render_shot(clip, shot, shot_seconds, zoom if j == 0 else 0.08)
         except Exception as e:
             print(f"footage warning: scene {i} shot {j} failed ({e}); using moving gradient", flush=True)
