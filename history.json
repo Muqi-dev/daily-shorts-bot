@@ -27,7 +27,8 @@
   "Pareidolia",
   "Hadestown",
   "Spontaneous human combustion",
-  "Phantom island"
+  "Phantom island",
+  "Phantom vibration syndrome"
  ],
  "results": [
   {
@@ -74,6 +75,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b27e9a61ade8fa540a0074a"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-20 22:40",
+   "topic": "Phantom vibration syndrome",
+   "niche": "psychology",
+   "title": "Your Phone Is Not Really Vibrating",
+   "hook": "Your phone is tricking you.",
+   "duration_s": 35.4,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/kxRii7ZK750"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "2798357247228897"
+    },
+    "Instagram": {
+     "status": "FAILED",
+     "detail": "Meta rejected a parameter: check META_PAGE_ID is the numeric Page ID and IG_USER_ID is correct. Graph error code=100 subcode=33 type=GraphMethodException Unsupported post request. Object with ID '17841436785168318' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentatio"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b28132678d95f3ab204ed86"
     },
     "Telegram video": {
      "status": "OK",
