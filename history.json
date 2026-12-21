@@ -28,7 +28,8 @@
   "Hadestown",
   "Spontaneous human combustion",
   "Phantom island",
-  "Phantom vibration syndrome"
+  "Phantom vibration syndrome",
+  "Audio deepfake"
  ],
  "results": [
   {
@@ -106,6 +107,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b28132678d95f3ab204ed86"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-21 06:58",
+   "topic": "Audio deepfake",
+   "niche": "mystery",
+   "title": "Your Voice Can Be Faked Right Now",
+   "hook": "Your voice is being cloned right now.",
+   "duration_s": 37.1,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/r07AC1AyUPE"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1215011171212704"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18377390791243608"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2887ba69ca630ae266cbc8"
     },
     "Telegram video": {
      "status": "OK",
