@@ -416,6 +416,8 @@ CONCRETE_SUBJECT_WORDS = (
     "laboratory", "lab", "library", "museum", "ocean", "waves", "river",
     "mountain", "forest", "desert", "island", "planet", "moon", "earth",
     "brain", "heart", "skeleton", "skull", "book", "books", "letter",
+    "microphone", "headphones", "speaker", "money", "clock", "hourglass",
+    "cemetery", "graveyard", "bed", "pillow",
     "letters", "map", "door", "stairs", "bridge", "tunnel", "cave", "ruins",
     "castle", "village", "farm", "factory", "airport", "harbor", "beach",
     "flames", "fire", "wood", "snow", "stars", "head", "mirror",
@@ -433,8 +435,8 @@ NICHE_FALLBACK_KEYWORDS = {
     "space": ["astronaut space station", "telescope starry night sky", "rocket launching sky",
               "earth from space", "scientist looking telescope", "moon surface astronaut"],
     "tech": ["closeup hands scrolling phone", "person typing computer", "robot hand laboratory",
-             "closeup face smartphone light", "scientist working computer",
-             "golden hour city traffic"],
+             "person speaking microphone closeup", "headphones listening closeup",
+             "scientist working computer"],
     "history": ["hands holding old map", "people walking old town",
                 "castle ruins golden hour", "museum visitors exhibits",
                 "explorer ship ocean", "person exploring ancient ruins"],
@@ -451,6 +453,19 @@ PERSON_TOPIC_WORDS = ("brain", "mind", "body", "face", "eyes", "memory", "dream"
                       "combustion", "procrastination", "illusion", "voices")
 # Topic word -> footage that actually shows that subject.
 TOPIC_FOOTAGE_HINTS = (
+    # Audio/voice/AI first: run 2026-12-21 "Audio deepfake" fell through to
+    # the mystery map fallback because no hint matched and niche defaulted
+    # to mystery.
+    (("deepfake", "voice cloning", "voice clone", "audio", "speech synthesis"),
+     "person speaking microphone closeup"),
+    (("voice", "speech", "sound", "listening", "hearing voices"),
+     "headphones listening closeup"),
+    (("language", "words", "talking", "conversation"), "people talking cafe closeup"),
+    (("dream", "sleep", "nightmare", "insomnia"), "woman sleeping bed night"),
+    (("death", "ghost", "haunted", "graveyard", "cemetery"), "foggy cemetery graveyard"),
+    (("time", "clock", "hourglass", "century"), "clock gears closeup"),
+    (("money", "rich", "bank", "gold", "treasure"), "hands counting money closeup"),
+    (("disease", "illness", "virus", "infection", "body"), "doctor examining patient"),
     (("island",), "island ocean aerial waves"),
     (("map", "manuscript", "voynich", "letter", "book"), "hands holding old map"),
     (("ocean", "sea", "bloop", "underwater", "ship", "boat"), "explorer ship ocean waves"),
@@ -480,6 +495,11 @@ def _topic_derived_keyword(topic, scene_index=0):
 
 
 def _is_person_topic(topic, scene_text=""):
+    # Audio/voice-tech topics need microphone/headphones footage, not a
+    # generic face, even though scene text mentions voices.
+    if any(w in str(topic).lower() for w in
+           ("deepfake", "audio", "voice clon", "speech synthesis")):
+        return False
     text = f"{topic} {scene_text}".lower()
     if classify_niche(topic) == "psychology":
         return True
@@ -503,6 +523,13 @@ def sanitize_keyword(keyword, scene_index=0, topic="", scene_text=""):
             and not any(w in f"{topic} {scene_text}".lower()
                         for w in MEDICAL_WORDS + ("medical", "disease", "illness", "syndrome")):
         reason = "cross-niche medical keyword for non-medical topic"
+    elif topic and any(re.search(rf"\b{w}\b", kw)
+                       for w in ("map", "island", "manuscript", "globe")) \
+            and classify_niche(topic) not in ("mystery", "history") \
+            and not any(w in f"{topic} {scene_text}".lower()
+                        for w in ("map", "island", "manuscript", "globe", "ocean")):
+        # e.g. map/globe footage on an audio-deepfake topic (2026-12-21)
+        reason = "map/island keyword does not match topic"
     elif topic and not _is_person_topic(topic, scene_text):
         kw_words = set(re.findall(r"[a-z']+", kw))
         non_person_subjects = [w for w in CONCRETE_SUBJECT_WORDS
@@ -739,7 +766,8 @@ NICHE_KEYWORDS = {
     "space": ("space", "planet", "star", "ocean of", "voyager", "pillars", "galaxy",
               "moon", "mars", "universe", "astronaut", "rogue planet"),
     "tech": ("internet", "bots", "ai", "computer", "phone", "artificial", "robot",
-             "switch", "technology", "online"),
+             "switch", "technology", "online", "deepfake", "audio", "voice",
+             "speech", "sound", "microphone", "headphones", "cloning"),
     "history": ("history", "ancient", "war", "king", "century", "empire", "dead man's"),
 }
 
