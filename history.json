@@ -29,7 +29,8 @@
   "Spontaneous human combustion",
   "Phantom island",
   "Phantom vibration syndrome",
-  "Audio deepfake"
+  "Audio deepfake",
+  "Hallucination (artificial intelligence)"
  ],
  "results": [
   {
@@ -138,6 +139,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2887ba69ca630ae266cbc8"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-21 22:30",
+   "topic": "Hallucination (artificial intelligence)",
+   "niche": "tech",
+   "title": "Why AI Bots Make Up Fake Facts",
+   "hook": "Your smart chatbot is lying to you.",
+   "duration_s": 35.1,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/DbHvCFKBSQI"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1493143018817605"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "17949314730089947"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b296239d9439389ce7357da"
     },
     "Telegram video": {
      "status": "OK",
