@@ -31,7 +31,8 @@
   "Phantom vibration syndrome",
   "Audio deepfake",
   "Hallucination (artificial intelligence)",
-  "Deepfake"
+  "Deepfake",
+  "Singing sand"
  ],
  "results": [
   {
@@ -202,6 +203,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b29d603b73269c56612157f"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-22 22:42",
+   "topic": "Singing sand",
+   "niche": "mystery",
+   "title": "Why Does This Beach Actually Sing?",
+   "hook": "Your feet might trigger a secret loud noise.",
+   "duration_s": 30.5,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/tFYGBN1Er-I"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1200582229591109"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "17988008622161760"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2ab69fc97acf3c10c4992b"
     },
     "Telegram video": {
      "status": "OK",
