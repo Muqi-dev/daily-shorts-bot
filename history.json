@@ -30,7 +30,8 @@
   "Phantom island",
   "Phantom vibration syndrome",
   "Audio deepfake",
-  "Hallucination (artificial intelligence)"
+  "Hallucination (artificial intelligence)",
+  "Deepfake"
  ],
  "results": [
   {
@@ -170,6 +171,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b296239d9439389ce7357da"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-22 06:46",
+   "topic": "Deepfake",
+   "niche": "tech",
+   "title": "Your phone shows fake people",
+   "hook": "Your eyes are being tricked daily.",
+   "duration_s": 32.1,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/rTq-69Wr688"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1871712750828246"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18153754120559802"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b29d603b73269c56612157f"
     },
     "Telegram video": {
      "status": "OK",
