@@ -32,7 +32,8 @@
   "Audio deepfake",
   "Hallucination (artificial intelligence)",
   "Deepfake",
-  "Singing sand"
+  "Singing sand",
+  "The Hum"
  ],
  "results": [
   {
@@ -234,6 +235,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2ab69fc97acf3c10c4992b"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-23 06:42",
+   "topic": "The Hum",
+   "niche": "tech",
+   "title": "The Mysterious Low Hum Sound Driving People Crazy",
+   "hook": "Your ears are hiding a secret.",
+   "duration_s": 38.0,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/ie-3gZdxDM8"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1012554628170370"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18123387596466936"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2b2702a7f3c17585ab7f03"
     },
     "Telegram video": {
      "status": "OK",
