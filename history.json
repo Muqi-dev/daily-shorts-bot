@@ -33,7 +33,8 @@
   "Hallucination (artificial intelligence)",
   "Deepfake",
   "Singing sand",
-  "The Hum"
+  "The Hum",
+  "Rogue black hole"
  ],
  "results": [
   {
@@ -266,6 +267,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2b2702a7f3c17585ab7f03"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-23 22:38",
+   "topic": "Rogue black hole",
+   "niche": "space",
+   "title": "Hidden Black Hole Wandering Space",
+   "hook": "Your space is hiding a deadly wandering monster.",
+   "duration_s": 30.3,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/tEICLYrDG0w"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1001551169588946"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18104604800673747"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2c06fd28a704705db78c6d"
     },
     "Telegram video": {
      "status": "OK",
