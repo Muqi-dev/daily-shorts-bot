@@ -34,7 +34,8 @@
   "Deepfake",
   "Singing sand",
   "The Hum",
-  "Rogue black hole"
+  "Rogue black hole",
+  "Vibrating alert"
  ],
  "results": [
   {
@@ -298,6 +299,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2c06fd28a704705db78c6d"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-24 06:41",
+   "topic": "Vibrating alert",
+   "niche": "tech",
+   "title": "Why Your Phone Buzzes When It Doesn't",
+   "hook": "Your phone is buzzing right now.",
+   "duration_s": 36.4,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/khzfeXmdW0Y"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1710180480492024"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18127746692057726"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2c785bf4651c6202c9a952"
     },
     "Telegram video": {
      "status": "OK",
