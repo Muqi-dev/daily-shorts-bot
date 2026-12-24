@@ -35,7 +35,8 @@
   "Singing sand",
   "The Hum",
   "Rogue black hole",
-  "Vibrating alert"
+  "Vibrating alert",
+  "Rogue wave"
  ],
  "results": [
   {
@@ -330,6 +331,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2c785bf4651c6202c9a952"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-24 22:31",
+   "topic": "Rogue wave",
+   "niche": "mystery",
+   "title": "Your boat is facing a monster wave",
+   "hook": "Your ship is sailing into a monster wave.",
+   "duration_s": 42.5,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/fjs5hVbPTfU"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1864954791317429"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18203482939402988"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2d570017c09749fe0cc282"
     },
     "Telegram video": {
      "status": "OK",
