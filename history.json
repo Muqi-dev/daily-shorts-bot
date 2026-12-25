@@ -36,7 +36,8 @@
   "The Hum",
   "Rogue black hole",
   "Vibrating alert",
-  "Rogue wave"
+  "Rogue wave",
+  "Mobile phone use in schools"
  ],
  "results": [
   {
@@ -362,6 +363,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2d570017c09749fe0cc282"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-25 06:40",
+   "topic": "Mobile phone use in schools",
+   "niche": "tech",
+   "title": "Why Schools Are Banning Cell Phones",
+   "hook": "Your phone is hiding a massive secret.",
+   "duration_s": 39.4,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/zphgH8ScmLY"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1488812966673091"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18189311167438767"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2dc9a72b0a871074a1717b"
     },
     "Telegram video": {
      "status": "OK",
