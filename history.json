@@ -39,7 +39,8 @@
   "Rogue wave",
   "Mobile phone use in schools",
   "Time dilation",
-  "Michelle Drouin"
+  "Michelle Drouin",
+  "Brine pool"
  ],
  "results": [
   {
@@ -458,6 +459,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2f19f33b7750b7eac9c460"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-26 22:26",
+   "topic": "Brine pool",
+   "niche": "mystery",
+   "title": "Deadly Underwater Lakes Will Trap You",
+   "hook": "Your ship sails over deadly underwater lakes.",
+   "duration_s": 30.4,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/fbeMcN_dVe0"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1495097815449316"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18142506307629255"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2ff787c8baf3bd32d824f5"
     },
     "Telegram video": {
      "status": "OK",
