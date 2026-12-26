@@ -50,18 +50,42 @@ v4.1 changes (2026-12-20, from test run #32 review):
     only for person/mind/body topics, fallbacks are niche/topic-aware, and
     cross-niche subjects (doctor for a non-medical topic) are replaced.
 
+v4.5 (2026-12-26, evidence-based): last 13 uploads clustered on phone/AI
+    topics (4 phone + 3 deepfake in 6 posts) and repeated hook templates
+    ("hiding a secret", "is tricking you"); recorded views: Audio deepfake
+    101, Hallucination AI 35, Deepfake 22, Singing sand 20 in ~1h, and
+    space/ocean/mystery historically beat AI. So: weighted niche rotation
+    (mystery/space/ocean/psychology high, tech low, no niche repeat in last
+    2), near-duplicate cluster guard vs last 6 topics, person-biography
+    topics rejected, worn-out hook templates rejected, scene-1 subject must
+    fill the frame (no wide/distant/tiny keywords).
+
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
 import requests
 from post_social import post_all, short_reason, make_hashtags
 
 # ======================= SETTINGS =======================
-NICHES = [
-    "Mystery and unsolved history",
-    "Science and space",
-    "Psychology and the human mind",
-    "Technology and artificial intelligence",
+# Weighted by recorded performance: mystery/space/ocean/psychology win,
+# tech/AI underperforms and was over-posted. (label, prompt niche, weight)
+NICHE_WEIGHTS = [
+    ("mystery", "Mystery and unsolved history", 4),
+    ("space", "Science and space", 3),
+    ("ocean", "Ocean and strange nature", 3),
+    ("psychology", "Psychology and the human mind", 3),
+    ("tech", "Technology and artificial intelligence", 1),
 ]
+NICHES = [n for _, n, _ in NICHE_WEIGHTS]
+
+
+def choose_niche(recent_results=()):
+    """Weighted niche pick that never repeats the niche of the last 2
+    uploaded videos, so the feed never looks like one topic on loop."""
+    recent = [str(r.get("niche", "")) for r in (recent_results or [])
+              if isinstance(r, dict) and r.get("upload")][-2:]
+    pool = [(n, w) for label, n, w in NICHE_WEIGHTS if label not in recent] \
+        or [(n, w) for _, n, w in NICHE_WEIGHTS]
+    return random.choices([n for n, _ in pool], weights=[w for _, w in pool])[0]
 GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 PEXELS_KEY = os.environ["PEXELS_API_KEY"]
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -223,6 +247,13 @@ def topic_guard_reason(title, text, phrase=""):
         if t.endswith(tag):
             return f"entertainment work {tag}"
     opening = _norm((text or "")[:900])
+    # Person biographies slipped through (Michelle Drouin, 2026-12-26):
+    # a researcher/professor page is not a fascinating phenomenon.
+    if re.search(r"\bis an? (?:american |british |canadian )?"
+                 r"(?:psychologist|professor|researcher|scientist|author|"
+                 r"academic|physician|engineer|inventor|philosopher)\b", opening) \
+            or re.search(r"\bborn (?:on )?(?:\d|in \d{4})", opening[:400]):
+        return "person biography, not a phenomenon"
     for marker in ENTERTAINMENT_OPENING:
         if marker in opening:
             return f"entertainment work ('{marker}')"
@@ -236,6 +267,28 @@ def topic_guard_reason(title, text, phrase=""):
     if phrase_words and (phrase_words & title_words):
         return None
     return "off-niche / unrelated to search phrase"
+
+
+# Near-duplicate clusters: exact-title history checks missed Phantom
+# vibration -> Vibrating alert and Audio deepfake -> Deepfake repeats.
+TOPIC_CLUSTERS = (
+    ("phone", "mobile phone", "smartphone", "cell phone", "cellphone"),
+    ("deepfake", "voice cloning", "fake people", "face swap"),
+    ("vibration", "vibrating", "phantom vibration", "buzzing"),
+    ("chatbot", "artificial intelligence", "ai bots", "language model"),
+    ("black hole",), ("rogue wave", "monster wave"), ("singing sand",),
+)
+
+
+def cluster_repeat_reason(title, recent_topics=()):
+    """Reject a topic from the same cluster as any of the last 6 topics."""
+    t = _norm(title)
+    for cluster in TOPIC_CLUSTERS:
+        if any(c in t for c in cluster):
+            for recent in list(recent_topics or [])[-6:]:
+                if any(c in _norm(recent) for c in cluster):
+                    return f"near-duplicate cluster {cluster[0]!r} (recent: {recent!r})"
+    return None
 
 
 def _wiki_query(params):
@@ -286,7 +339,7 @@ def wiki_extract(title):
     return pages[0].get("title", title), (pages[0].get("extract") or "")[:6000]
 
 
-def _judge(candidate, history_norm, phrase, pool=None):
+def _judge(candidate, history_norm, phrase, pool=None, recent_topics=()):
     """Logs one topic try. Title checks first (no API call wasted on bad titles),
     then the extract is fetched and its length and niche fit judged. On accept,
     candidate carries the resolved title and text. A long article rejected only
@@ -314,29 +367,37 @@ def _judge(candidate, history_norm, phrase, pool=None):
         print(f"topic try: phrase={phrase!r} title={candidate['title']!r} chars={chars} "
               f"reject: article too short", flush=True)
         return False
-    guard = topic_guard_reason(candidate["title"], candidate["text"], phrase)
+    guard = cluster_repeat_reason(candidate["title"], recent_topics) \
+        or topic_guard_reason(candidate["title"], candidate["text"], phrase)
     if guard is not None:
         print(f"topic try: phrase={phrase!r} title={candidate['title']!r} chars={chars} "
               f"reject: {guard}", flush=True)
-        if pool is not None and not guard.startswith("entertainment"):
+        if pool is not None and not guard.startswith(("entertainment", "person biography")):
             pool.append(candidate)
         return False
     print(f"topic try: phrase={phrase!r} title={candidate['title']!r} chars={chars} ACCEPT", flush=True)
     return True
 
 
-def pick_topic(history):
+def pick_topic(history, recent_results=()):
     """Gemini suggests search phrases only; Wikipedia search supplies real titles.
     Up to 6 rounds, then a random-article fallback. Essentially never raises."""
     history_norm = {_norm(t) for t in history}
+    # Cluster guard sees recent titles/hooks too: topic names alone missed
+    # phone repeats ("Vibrating alert" -> "Why Your Phone Buzzes...").
+    recent_labels = list(history[-6:]) + [
+        f"{r.get('topic','')} {r.get('title','')} {r.get('hook','')}"
+        for r in (recent_results or []) if isinstance(r, dict) and r.get("upload")][-6:]
     used = ", ".join(history[-80:]) or "none"
     for attempt in range(6):
-        niche = random.choice(NICHES)
+        niche = choose_niche(recent_results)
         try:
             d = gemini(f'Niche: {niche}. Suggest 4 short search phrases (2-5 words each) for '
                        f'fascinating, specific topics regular people find relatable or curious. '
                        f'Only real phenomena, events, science, the mind, space, technology or '
                        f'strange history. NEVER entertainment: no shows, films, musicals, books, '
+                       f'NEVER a person biography or a named researcher. '
+                       f'AVOID phone, deepfake and chatbot topics unless the niche is technology. '
                        f'songs, albums, bands, fictional characters or celebrities. '
                        f'These are search phrases, NOT exact article titles. '
                        f'Do not repeat any of these topics: {used}. '
@@ -360,7 +421,7 @@ def pick_topic(history):
             if not candidates:
                 print(f"topic try: phrase={phrase!r} title=None chars=0 reject: no search results", flush=True)
             for cand in candidates:
-                if _judge(cand, history_norm, phrase):
+                if _judge(cand, history_norm, phrase, recent_topics=recent_labels):
                     return cand["title"], cand["text"]
     # Final fallback: random long articles, niche guard still applied. A
     # posted video beats a failed run, so an off-niche (never entertainment)
@@ -376,7 +437,7 @@ def pick_topic(history):
             time.sleep(5)
             continue
         for cand in candidates:
-            if _judge(cand, history_norm, "(random fallback)", pool=pool):
+            if _judge(cand, history_norm, "(random fallback)", pool=pool, recent_topics=recent_labels):
                 if len(cand["text"]) > 1500:
                     return cand["title"], cand["text"]
                 if best is None or len(cand["text"]) > len(best["text"]):
@@ -395,7 +456,8 @@ def pick_topic(history):
 
 
 # ============================ SCRIPT ============================
-BANNED_KEYWORD_WORDS = ("empty", "desk", "green screen", "greenscreen", "blank", "office room",
+BANNED_KEYWORD_WORDS = ("wide shot", "distant", "tiny figure", "far away",
+                        "empty", "desk", "green screen", "greenscreen", "blank", "office room",
                         "empty room", "wall", "background", "abstract", "still life", "no people",
                         # Abstract-only visuals: pretty lights with no subject
                         # (test #32 scene 0 was neon bokeh, nothing to look at).
@@ -569,7 +631,7 @@ HOOK_ENTERTAINMENT_WORDS = ("show", "movie", "film", "song", "album", "celebrity
                             "musical", "novel", "tv")
 
 
-def validate_hook(text, topic=""):
+def validate_hook(text, topic="", recent_hooks=()):
     """Returns a reject reason for a weak scene-1 hook, else None. A strong hook
     is personal (You/Your), 4-7 words, and carries threat or curiosity. Hooks
     about shows/media are off-brand unless the topic truly is that."""
@@ -586,6 +648,12 @@ def validate_hook(text, topic=""):
     if media and not (media & topic_words):
         return f"entertainment hook ({sorted(media)[0]!r}), off-brand for this topic"
     low = " " + " ".join(w.lower() for w in words) + " "
+    # Templates worn out by repetition in Dec 2026 uploads.
+    if re.search(r"hiding an? (?:\w+ )?secret", low) or " is tricking " in low:
+        return "worn-out hook template (hiding a secret / is tricking); say the concrete danger"
+    norm_hook = _norm(text).strip(".")
+    if norm_hook in {_norm(h).strip(".") for h in (recent_hooks or [])}:
+        return "hook already used in a recent video"
     if not any(f" {w} " in low or f" {w}" in low for w in HOOK_TENSION_WORDS) and "?" not in str(text):
         return "no threat/curiosity word (too general)"
     return None
@@ -623,7 +691,8 @@ RULES:
 - No hard words. If you must use a science word, explain it in plain words right away.
 - Scene 1 (4 to 7 words ONLY): MUST start with "You" or "Your" and feel like a warning
   or a secret about the viewer, like "Your brain is lying to you", "You talk to bots
-  every day", "Your phone is watching you". It must carry threat or curiosity, never a
+  every day", "Your voice can be faked now". NEVER the worn-out templates
+  "hiding a secret" or "is tricking you" - name the concrete danger instead. It must carry threat or curiosity, never a
   general fact. Never lines like "What if the internet is fake?" Never mention
   shows, movies, songs, celebrities or entertainment. Voice starts frame 1.
 - Scene 2 (max 7 words): the twist, like "And you can't tell." Together scenes 1-2 give
@@ -636,8 +705,9 @@ RULES:
   Scene 1 is 4-7 words and scene 2 max 7, so every middle scene MUST be
   13 to 16 words (two short sentences) or the total will be too short.
   A script under 75 words will be rejected and sent back.
-- Title: max 60 chars, simple words, personal or curiosity-driven for a US audience,
-  names the topic in words people would search. No hashtags in the title.
+- Title: max 55 chars, simple words, personal and concrete for a US audience,
+  like "Your Voice Can Be Faked Right Now" - a real danger or wonder plus
+  urgency, naming the topic in words people would search. No hashtags.
 {feedback}Topic: {title}.
 Each scene has "text" (1-2 short spoken sentences) and "keyword" (a 3-4 word English
 stock-footage search naming a CONCRETE visible subject doing something, like
@@ -658,6 +728,8 @@ subject (map, island, ocean, brain, machine), like "island ocean aerial
 waves", "golden hour city crowd", "sunset ocean waves". Avoid dull, dark, muddy or generic stock. Scene 1
 gets the strongest, most eye-catching moving visual of the whole video,
 bright with a clear subject visible in the first frame, never near-black.
+The subject must FILL the frame: close-up or medium shot, never a tiny
+distant figure, wide empty landscape or mostly empty sky.
 No people's names in keywords.
 Return JSON: {{"title": "", "description": "2 easy sentences", "tags": ["5-8 tags"], "scenes": [{{"text": "", "keyword": ""}}]}}
 SOURCE:
@@ -679,9 +751,9 @@ SOURCE:
     return s
 
 
-def _script_problems(s, title):
+def _script_problems(s, title, recent_hooks=()):
     problems = []
-    hook_reason = validate_hook(s["scenes"][0]["text"], topic=title)
+    hook_reason = validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks)
     if hook_reason:
         problems.append(f"scene 1 hook {s['scenes'][0]['text']!r} rejected: {hook_reason}")
     loop_reason = validate_loop_ending(s["scenes"])
@@ -697,11 +769,11 @@ def _script_problems(s, title):
     return problems
 
 
-def _script_score(s, title):
+def _script_score(s, title, recent_hooks=()):
     """Lower is better: hook first, then length in range, then loop ending."""
     words = script_word_count(s["scenes"])
     score = 0
-    if validate_hook(s["scenes"][0]["text"], topic=title):
+    if validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks):
         score += 100
     if words < 70:
         score += (70 - words) * 2
@@ -712,7 +784,7 @@ def _script_score(s, title):
     return score
 
 
-def write_script(title, source):
+def write_script(title, source, recent_hooks=()):
     """Script attempts with up to 3 retries (explicit word-count/expansion
     feedback). The best attempt wins; a short script is accepted only after
     all retries, logged clearly. Never blocks the post."""
@@ -726,9 +798,9 @@ def write_script(title, source):
                 raise
             print(f"script retry {attempt} failed ({e}); keeping best attempt so far", flush=True)
             break
-        if best is None or _script_score(s, title) < _script_score(best, title):
+        if best is None or _script_score(s, title, recent_hooks) < _script_score(best, title, recent_hooks):
             best = s
-        problems = _script_problems(s, title)
+        problems = _script_problems(s, title, recent_hooks)
         if not problems:
             best = s
             break
@@ -745,7 +817,7 @@ def write_script(title, source):
     if words < 70:
         print(f"script warning: accepting short script ({words} words) after all "
               f"retries; video will be shorter than target", flush=True)
-    hook_reason = validate_hook(s["scenes"][0]["text"], topic=title)
+    hook_reason = validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks)
     if hook_reason:
         print(f"hook warning: {s['scenes'][0]['text']!r} ({hook_reason}); posting anyway", flush=True)
     if validate_loop_ending(s["scenes"]):
@@ -1303,9 +1375,10 @@ def save_history(topics, results):
 
 def main():
     history, past_results = load_history()
-    topic, source = pick_topic(history)
+    topic, source = pick_topic(history, past_results)
     print("Topic:", topic)
-    s = write_script(topic, source)
+    recent_hooks = [r.get("hook", "") for r in past_results if r.get("upload")][-8:]
+    s = write_script(topic, source, recent_hooks=recent_hooks)
     print("Title:", s["title"])
     names = [render_scene(i, sc) for i, sc in enumerate(s["scenes"])]
     (W / "list.txt").write_text("".join(f"file '{n}'\n" for n in names))
