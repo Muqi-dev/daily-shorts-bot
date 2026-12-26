@@ -60,6 +60,18 @@ v4.5 (2026-12-26, evidence-based): last 13 uploads clustered on phone/AI
     topics rejected, worn-out hook templates rejected, scene-1 subject must
     fill the frame (no wide/distant/tiny keywords).
 
+v4.6 (2026-12-26, competitor style, Muqeet approved): identity/danger
+    hooks ("If you...", "Your brain does X when...", "This could..."), no
+    background/date/name openings; psychology names the effect + everyday
+    example and runs 45-60s while space/ocean/mystery stay 25-35s; identity
+    comment ending ("How accurate was this?") with loop; title <=55 chars
+    with 1 emoji and 3-4 niche hashtags in caption; scene-1 close-up subject
+    fills frame; identity topics (name/color/habit) in rotation ~2-3/week;
+    conversational voice (Christopher pitch 0Hz, rate +3%; deep/slow was
+    the gap); CAPS fear/number titles, phrase captions 2-4 words, comment
+    question on screen at the end, description template with ~12 hashtags,
+    psychology numbered-list variant, everyday-secret topics, niche grade.
+
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
 import requests
@@ -72,7 +84,9 @@ NICHE_WEIGHTS = [
     ("mystery", "Mystery and unsolved history", 4),
     ("space", "Science and space", 3),
     ("ocean", "Ocean and strange nature", 3),
-    ("psychology", "Psychology and the human mind", 3),
+    ("psychology", "Psychology and the human mind", 2),
+    ("identity", "Psychology identity and personality habits", 3),
+    ("everyday", "Everyday mystery sounds places and body experiments", 2),
     ("tech", "Technology and artificial intelligence", 1),
 ]
 NICHES = [n for _, n, _ in NICHE_WEIGHTS]
@@ -89,11 +103,11 @@ def choose_niche(recent_results=()):
 GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 PEXELS_KEY = os.environ["PEXELS_API_KEY"]
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-# Deep American narrator voice for the mystery niche (Muqeet: the sped-up
-# Guy voice had no enjoyment). Slightly slower + lower pitch for gravitas.
+# Conversational American narrator (competitor winners are medium-fast
+# and personal, not deep/slow documentary). Env overrides + fallbacks kept.
 VOICE = os.environ.get("VOICE", "en-US-ChristopherNeural")
 RATE = os.environ.get("VOICE_RATE", "+3%")
-PITCH = os.environ.get("VOICE_PITCH", "-5Hz")
+PITCH = os.environ.get("VOICE_PITCH", "+0Hz")
 FALLBACK_VOICE = "en-US-GuyNeural"  # used only if the main voice fails
 PRIVACY = os.environ.get("PRIVACY", "private")
 UPLOAD = os.environ.get("UPLOAD", "true").lower() == "true"
@@ -398,7 +412,13 @@ def pick_topic(history, recent_results=()):
                        f'strange history. NEVER entertainment: no shows, films, musicals, books, '
                        f'NEVER a person biography or a named researcher. '
                        f'AVOID phone, deepfake and chatbot topics unless the niche is technology. '
-                       f'songs, albums, bands, fictional characters or celebrities. '
+                       + ('Identity niche: phrases about personality by name, favorite color, '
+                          'habits, birth order or everyday behavior, named psychology effects. '
+                          if 'identity' in niche else '')
+                       + ('Everyday-secret niche: strange sounds, hidden places, body '
+                          'experiments with a statistic. ' if 'everyday' in niche.lower() else '')
+                       + 'Prefer ONE named mystery/effect a viewer can remember. '
+                       + 'songs, albums, bands, fictional characters or celebrities. '
                        f'These are search phrases, NOT exact article titles. '
                        f'Do not repeat any of these topics: {used}. '
                        f'Return JSON: {{"phrases": ["phrase one", "phrase two", "phrase three", "phrase four"]}}')
@@ -456,7 +476,8 @@ def pick_topic(history, recent_results=()):
 
 
 # ============================ SCRIPT ============================
-BANNED_KEYWORD_WORDS = ("wide shot", "distant", "tiny figure", "far away",
+BANNED_KEYWORD_WORDS = ("wide shot", "wide", "panoramic", "horizon", "empty sky",
+                        "vast", "distant", "tiny figure", "far away",
                         "empty", "desk", "green screen", "greenscreen", "blank", "office room",
                         "empty room", "wall", "background", "abstract", "still life", "no people",
                         # Abstract-only visuals: pretty lights with no subject
@@ -491,6 +512,9 @@ NICHE_FALLBACK_KEYWORDS = {
     "psychology": ["closeup woman eyes", "person looking mirror", "closeup man face thinking",
                    "woman smiling sunlight cafe", "child playing colorful toys",
                    "hands holding head"],
+    "identity": ["closeup woman eyes", "person looking mirror closeup",
+                 "closeup man face thinking", "hands writing name paper",
+                 "woman smiling sunlight cafe", "person choosing colorful clothes"],
     "mystery": ["hands holding old map", "island ocean aerial waves",
                 "explorer ship ocean storm", "person exploring ancient ruins",
                 "man exploring cave torch", "dramatic waves crashing rocks"],
@@ -612,8 +636,14 @@ def sanitize_keyword(keyword, scene_index=0, topic="", scene_text=""):
             hint = _topic_derived_keyword(topic, scene_index)
             niche_list = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS)
             replacement = hint if hint not in niche_list else niche_list[scene_index % len(niche_list)]
+        if scene_index == 0 and "closeup" not in replacement and \
+                replacement.split()[0] in ("person", "woman", "man"):
+            replacement = "closeup " + replacement
         print(f"keyword fix: scene {scene_index} {keyword!r} -> {replacement!r} ({reason})", flush=True)
         return replacement
+    if scene_index == 0 and "closeup" not in kw and "close-up" not in kw and \
+            kw.split()[0] in ("person", "woman", "man"):
+        kw = "closeup " + kw  # scene-1 subject must fill the frame
     return kw
 
 
@@ -621,7 +651,8 @@ HOOK_TENSION_WORDS = ("lying", "lie", "hiding", "watching", "trick", "brain", "p
                       "bots", "never", "always", "secret", "wrong", "fake", "control",
                       "stealing", "listening", "following", "danger", "warning", "stop",
                       "can't", "cannot", "nobody", "everyone", "trapped", "fooled",
-                      "hacked", "spying", "dead", "killing", "disappearing", "forgot")
+                      "hacked", "spying", "dead", "killing", "disappearing", "forgot", "hurt",
+                      "scary", "terrifying", "shocking", "destroy", "survive", "alone")
 GENERIC_ENDINGS = ("what do you think", "tell me in the comments", "comment below",
                    "let me know", "what are your thoughts")
 
@@ -631,31 +662,41 @@ HOOK_ENTERTAINMENT_WORDS = ("show", "movie", "film", "song", "album", "celebrity
                             "musical", "novel", "tv")
 
 
+IDENTITY_HOOK_WORDS = ("name", "color", "colour", "habit", "habits", "brain",
+                       "mind", "always", "never", "every", "favorite", "favourite")
+
+
 def validate_hook(text, topic="", recent_hooks=()):
-    """Returns a reject reason for a weak scene-1 hook, else None. A strong hook
-    is personal (You/Your), 4-7 words, and carries threat or curiosity. Hooks
-    about shows/media are off-brand unless the topic truly is that."""
+    """Competitor hook formula: identity/danger first sentence - "If you...",
+    "Your brain does X when...", "This could..." - 4-8 words, personal,
+    threat/curiosity/identity. Background/date/name openings are rejected."""
     words = re.findall(r"[A-Za-z']+", str(text or ""))
     if not words:
         return "empty hook"
-    if words[0].lower() not in ("you", "your"):
-        return "does not start with You/Your"
-    if not (4 <= len(words) <= 7):
-        return f"{len(words)} words, need 4-7"
+    if re.search(r"\b(1[0-9]{3}|20[0-9]{2})\b", str(text)):
+        return "date opening, start with the viewer instead"
+    first = words[0].lower()
+    second = words[1].lower() if len(words) > 1 else ""
+    if not (first in ("you", "your", "imagine")
+            or (first == "if" and second in ("you", "your"))
+            or (first == "this" and second in ("could", "tiny", "one", "is"))):
+        return "not identity/danger opening (If you / Your brain / This could)"
+    if not (4 <= len(words) <= 8):
+        return f"{len(words)} words, need 4-8"
     lowered = {w.lower() for w in words}
     topic_words = {w.lower() for w in re.findall(r"[A-Za-z']+", str(topic or ""))}
     media = lowered & set(HOOK_ENTERTAINMENT_WORDS)
     if media and not (media & topic_words):
         return f"entertainment hook ({sorted(media)[0]!r}), off-brand for this topic"
     low = " " + " ".join(w.lower() for w in words) + " "
-    # Templates worn out by repetition in Dec 2026 uploads.
     if re.search(r"hiding an? (?:\w+ )?secret", low) or " is tricking " in low:
         return "worn-out hook template (hiding a secret / is tricking); say the concrete danger"
     norm_hook = _norm(text).strip(".")
     if norm_hook in {_norm(h).strip(".") for h in (recent_hooks or [])}:
         return "hook already used in a recent video"
-    if not any(f" {w} " in low or f" {w}" in low for w in HOOK_TENSION_WORDS) and "?" not in str(text):
-        return "no threat/curiosity word (too general)"
+    if not any(f" {w} " in low or f" {w}" in low
+               for w in HOOK_TENSION_WORDS + IDENTITY_HOOK_WORDS) and "?" not in str(text):
+        return "no threat/curiosity/identity word (too general)"
     return None
 
 
@@ -667,12 +708,18 @@ def validate_loop_ending(scenes):
     last = scenes[-1]["text"].strip()
     if not last.endswith("?"):
         return "last scene is not a question"
-    if any(g in last.lower() for g in GENERIC_ENDINGS):
+    identity_ask = any(p in last.lower() for p in
+                       ("how accurate was this", "comment your",
+                        "which fact surprised you", "which one surprised you",
+                        "does this sound like you", "which one are you",
+                        "is this you"))
+    if any(g in last.lower() for g in GENERIC_ENDINGS) and not identity_ask:
         return "generic ending, does not loop back to the hook"
     hook_words = {w.lower() for w in re.findall(r"[A-Za-z']+", scenes[0]["text"])
                   if len(w) > 3 and w.lower() not in ("your", "this", "that", "with")}
     last_words = {w.lower() for w in re.findall(r"[A-Za-z']+", last)}
-    if hook_words and not (hook_words & last_words) and "you" not in last_words:
+    if hook_words and not (hook_words & last_words) and "you" not in last_words \
+            and not identity_ask:
         return "ending question does not connect to the hook"
     return None
 
@@ -681,7 +728,69 @@ def script_word_count(scenes):
     return sum(len(re.findall(r"[A-Za-z0-9']+", sc["text"])) for sc in scenes)
 
 
+def script_target(title):
+    """(min_words, max_words, scene_range) by niche: psychology/identity
+    story videos run 45-60s, space/ocean/mystery stay 25-35s."""
+    if classify_niche(title) in ("psychology", "identity"):
+        return 110, 140, "8 to 10"
+    return 70, 90, "6 to 8"
+
+
+NICHE_EMOJI = {"psychology": "\U0001F9E0", "identity": "\U0001F9E0",
+               "space": "\U0001F680", "ocean": "\U0001F30A",
+               "mystery": "\U0001F50D", "tech": "\U0001F916",
+               "history": "\U0001F3FA"}
+
+
+TITLE_FEAR_WORDS = ("scariest", "shocking", "terrifying", "deadliest", "dangerous",
+                    "impossible", "never", "secret")
+NICHE_HASHTAG = {"psychology": "#PsychologyFacts", "identity": "#PsychologyFacts",
+                 "space": "#SpaceFacts", "ocean": "#OceanMystery",
+                 "mystery": "#MysteryFacts", "tech": "#TechFacts",
+                 "history": "#HistoryFacts", "everyday": "#DidYouKnow"}
+
+
+def normalize_title(title, topic=""):
+    """Competitor title: <=55 chars, CAPS fear word when present (number /
+    Why / Can You / This openers come from the prompt), 1 emoji, 1 niche
+    hashtag in the title (upload adds #Shorts; max 3 total)."""
+    t = re.sub(r"#\w+", "", str(title or topic)).strip(" -")
+    t = re.sub(r"\s+", " ", t) or str(topic)
+    for w in TITLE_FEAR_WORDS:
+        t = re.sub(rf"\b{w}\b", w.upper(), t, flags=re.I)
+    niche = classify_niche(topic)
+    tag = NICHE_HASHTAG.get(niche, "#Facts")
+    emoji = "" if any(ord(c) > 0x2500 for c in t) else \
+        " " + NICHE_EMOJI.get(niche, chr(0x1F525))
+    suffix = f"{emoji} {tag}"
+    return (t[:55 - len(suffix)].rstrip(" -") + suffix)[:55].strip()
+
+
+def build_description(summary, topic, ending=""):
+    """Competitor description: 1-line summary + comment question +
+    subscribe line + ~12 hashtags + keyword comma-line + AI disclosure."""
+    niche = classify_niche(topic)
+    tags = ["#Shorts", "#Facts", "#DidYouKnow", "#Viral", "#Trending",
+            NICHE_HASHTAG.get(niche, "#Facts"), "#Mystery", "#Psychology",
+            "#Space", "#Ocean", "#MindFacts", "#ShortsFeed"]
+    tags = list(dict.fromkeys(tags))[:12]
+    question = ending.strip() if ending.strip().endswith("?") else \
+        "Which fact surprised you most?"
+    keywords = ", ".join(dict.fromkeys(
+        [topic.lower(), f"{niche} facts", "shocking facts",
+         "facts you didn't know", "mystery facts", "viral shorts"]))
+    first = re.split(r"(?<=[.!?])\s+", str(summary or "").strip())[0] \
+        or f"A quick look at {topic}."
+    return (f"{first}\n\n{question} Comment below! \U0001F447\n"
+            f"Subscribe for a new mystery every day.\n\n"
+            f"{' '.join(tags)}\n{keywords}\n\n"
+            "Made with AI voice and stock footage.")
+
+
 def _script_once(title, source, feedback=""):
+    lo, hi, scene_range = script_target(title)
+    psych = classify_niche(title) in ("psychology", "identity")
+    list_variant = psych and random.random() < 0.34
     s = gemini(f"""You write narration for YouTube Shorts and Reels that everyday people in the US enjoy.
 RULES:
 - Use ONLY facts found in SOURCE. Never add dates, numbers or claims that are not in SOURCE.
@@ -689,25 +798,32 @@ RULES:
 - Write like you talk to a friend. Easy English (6th grade level). Short sentences, 12 words max.
 - Light slang is fine (weird, wild, crazy, kinda, here's the thing) but keep it clean and easy for people who learned English as a second language.
 - No hard words. If you must use a science word, explain it in plain words right away.
-- Scene 1 (4 to 7 words ONLY): MUST start with "You" or "Your" and feel like a warning
-  or a secret about the viewer, like "Your brain is lying to you", "You talk to bots
-  every day", "Your voice can be faked now". NEVER the worn-out templates
+- Scene 1 (4 to 8 words ONLY): identity/danger opening about the VIEWER, like
+  "If your name starts with K", "Your brain forgets names on purpose",
+  "This tiny sound could hurt you", "Imagine you wake up in space".
+  NEVER start with background, a date, a place or a person's name.
+  NEVER the worn-out templates
   "hiding a secret" or "is tricking you" - name the concrete danger instead. It must carry threat or curiosity, never a
   general fact. Never lines like "What if the internet is fake?" Never mention
   shows, movies, songs, celebrities or entertainment. Voice starts frame 1.
 - Scene 2 (max 7 words): the twist, like "And you can't tell." Together scenes 1-2 give
   a clear payoff promise inside the first 5 seconds.
-- Middle scenes: the story or facts, one simple idea per scene, fastest payoff first.
-- Last scene: ONE short question that LOOPS back to scene 1, reusing its key words,
-  like hook "Your brain is lying to you" -> ending "So is your brain lying to you too?"
-  Never generic endings like "What do you think?" No outro, no goodbye.
-- 75 to 95 words total, 6 to 8 scenes. This is strict: count the words.
-  Scene 1 is 4-7 words and scene 2 max 7, so every middle scene MUST be
+{"- NUMBERED LIST VARIANT: middle scenes are 7 to 9 numbered facts, Number one, Number two and so on, one fact per scene." if list_variant else "- Middle scenes: the story or facts, one simple idea per scene, fastest payoff first."}
+- ONE named mystery or effect for the whole video, named early. Add ONE hard
+  statistic from SOURCE when it has one. Re-hook midway ("But it gets worse").
+- Last scene: ONE identity comment question that also LOOPS back to scene 1,
+  like "How accurate was this for you?" or "Which fact surprised you most?"
+  This question stays ON SCREEN for the last seconds, so keep it short.
+  reusing a hook key word when you can. Never generic "What do you think?"
+  No outro, no goodbye.
+{'- PSYCHOLOGY RULE: name the effect clearly (its real name from SOURCE, like Zeigarnik Effect or spotlight effect) and give ONE everyday example a viewer lives daily (like forgetting why you walked into a room).' if psych else ''}
+- {lo} to {hi} words total, {scene_range} scenes. This is strict: count the words.
+  Scene 1 is 4-8 words and scene 2 max 7, so every middle scene MUST be
   13 to 16 words (two short sentences) or the total will be too short.
-  A script under 75 words will be rejected and sent back.
-- Title: max 55 chars, simple words, personal and concrete for a US audience,
-  like "Your Voice Can Be Faked Right Now" - a real danger or wonder plus
-  urgency, naming the topic in words people would search. No hashtags.
+  A script under {lo} words will be rejected and sent back.
+- Title: max 55 chars, competitor pattern: a CAPS fear word ("The SCARIEST
+  Fact About SPACE"), a number ("7 Dark Psychology Facts"), or a Why / He /
+  Can You / This opener with the named subject, plus ONE emoji.
 {feedback}Topic: {title}.
 Each scene has "text" (1-2 short spoken sentences) and "keyword" (a 3-4 word English
 stock-footage search naming a CONCRETE visible subject doing something, like
@@ -736,7 +852,7 @@ SOURCE:
 {source}""")
     if not isinstance(s, dict):
         raise RuntimeError("Gemini returned a non-object script")
-    scenes = [sc for sc in s.get("scenes", []) if isinstance(sc, dict) and str(sc.get("text", "")).strip()][:8]
+    scenes = [sc for sc in s.get("scenes", []) if isinstance(sc, dict) and str(sc.get("text", "")).strip()][:10]
     if not scenes:
         raise RuntimeError("Gemini returned no scenes")
     for i, sc in enumerate(scenes):
@@ -744,10 +860,13 @@ SOURCE:
         sc["keyword"] = sanitize_keyword(sc.get("keyword"), i, topic=title, scene_text=sc["text"])
         sc["topic"] = title
     s["scenes"] = scenes
-    s["title"] = (str(s.get("title") or title).strip()[:60]) or title
-    s["description"] = str(s.get("description") or f"A quick look at {title}.").strip()
+    s["title"] = normalize_title(s.get("title") or title, topic=title)
+    s["description"] = build_description(s.get("description"), title,
+                                         s["scenes"][-1]["text"])
     tags = s.get("tags")
-    s["tags"] = [str(t) for t in tags if str(t).strip()][:8] if isinstance(tags, list) and tags else ["facts", "did you know", title]
+    # One niche tag -> caption carries 4 hashtags total (#Shorts #Facts
+    # #DidYouKnow + niche), competitor style.
+    s["tags"] = [classify_niche(title)]
     return s
 
 
@@ -760,25 +879,36 @@ def _script_problems(s, title, recent_hooks=()):
     if loop_reason:
         problems.append(f"ending rejected: {loop_reason}")
     words = script_word_count(s["scenes"])
-    if words < 70:
-        problems.append(f"script is only {words} words, need 75-95: add {75 - words} more "
+    lo, hi, _ = script_target(title)
+    if words < lo - 5:
+        problems.append(f"script is only {words} words, need {lo}-{hi}: add {lo - words} more "
                         f"words by expanding middle scenes to 13-16 words each or adding "
                         f"a scene before the ending question")
-    elif words > 105:
-        problems.append(f"script is {words} words, need 75-95: cut {words - 95} words")
+    elif words > hi + 10:
+        problems.append(f"script is {words} words, need {lo}-{hi}: cut {words - hi} words")
+    if classify_niche(title) in ("psychology", "identity"):
+        text = " ".join(sc["text"] for sc in s["scenes"]).lower()
+        topic_words = {w for w in __import__("re").findall(r"[a-z']+", title.lower())
+                       if len(w) > 3 and w not in ("effect", "syndrome")}
+        if "effect" not in text and not (topic_words & set(text.split())):
+            problems.append("psychology script must NAME the effect")
+        if not any(m in text for m in ("for example", "like when", "imagine",
+                                        "every day", "you walk", "you forget")):
+            problems.append("psychology script needs one everyday example")
     return problems
 
 
 def _script_score(s, title, recent_hooks=()):
     """Lower is better: hook first, then length in range, then loop ending."""
     words = script_word_count(s["scenes"])
+    lo, hi, _ = script_target(title)
     score = 0
     if validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks):
         score += 100
-    if words < 70:
-        score += (70 - words) * 2
-    elif words > 105:
-        score += words - 105
+    if words < lo - 5:
+        score += (lo - 5 - words) * 2
+    elif words > hi + 10:
+        score += words - hi - 10
     if validate_loop_ending(s["scenes"]):
         score += 10
     return score
@@ -807,14 +937,13 @@ def write_script(title, source, recent_hooks=()):
         if attempt < 3:
             print(f"script retry {attempt + 1}/3: " + "; ".join(problems), flush=True)
             feedback = ("FIX THESE PROBLEMS from your last attempt: " + "; ".join(problems) +
-                        ". Rewrite the whole script fixing them. Count the words: "
-                        "75 to 95 total.\n")
+                        ". Rewrite the whole script fixing them. Count the words.\n")
         else:
             print("script warning: still imperfect after 3 retries: " +
                   "; ".join(problems) + "; using best attempt", flush=True)
     s = best
     words = script_word_count(s["scenes"])
-    if words < 70:
+    if words < script_target(title)[0] - 5:
         print(f"script warning: accepting short script ({words} words) after all "
               f"retries; video will be shorter than target", flush=True)
     hook_reason = validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks)
@@ -822,7 +951,7 @@ def write_script(title, source, recent_hooks=()):
         print(f"hook warning: {s['scenes'][0]['text']!r} ({hook_reason}); posting anyway", flush=True)
     if validate_loop_ending(s["scenes"]):
         # Guarantee a looping question ending without a dead-end card.
-        s["scenes"][-1] = {"text": "Did you feel that too? Tell me below.",
+        s["scenes"][-1] = {"text": "How accurate was this for you?",
                            "keyword": s["scenes"][-1]["keyword"]}
         print("ending fix: replaced non-looping ending with a loop question", flush=True)
     print(f"Script: {script_word_count(s['scenes'])} words, {len(s['scenes'])} scenes, "
@@ -830,8 +959,11 @@ def write_script(title, source, recent_hooks=()):
     return s
 
 NICHE_KEYWORDS = {
+    "identity": ("personality", "favorite color", "favourite colour", "birth order",
+                 "your name", "habits", "introvert", "extrovert"),
     "psychology": ("brain", "mind", "delusion", "memory", "dream", "psychology",
-                   "procrastination", "pareidolia", "phantom limb", "syndrome", "illusion"),
+                   "procrastination", "pareidolia", "phantom limb", "syndrome", "illusion",
+                   "effect", "bias", "cognitive", "subconscious"),
     "mystery": ("mystery", "unsolved", "disappeared", "strange", "signal", "manuscript",
                 "incident", "bloop", "ghost", "curse", "lost", "phantom", "island",
                 "ocean", "map", "ship"),
@@ -929,28 +1061,37 @@ def word_timings(text, boundaries, duration):
 
 
 def build_ass(text, boundaries, scene_duration):
-    """ASS karaoke captions: spoken word yellow, rest white, bold, black
-    outline, centred. Returns the ASS file content."""
+    """ASS phrase captions (competitor style): white bold, black outline,
+    bottom-centre, 2-4 words at a time, spoken word highlighted yellow via
+    karaoke timing. Each phrase is its own Dialogue event."""
     timings = word_timings(text.upper(), boundaries, max(scene_duration - 0.15, 0.5))
-    lines, current, current_len = [], [], 0
-    for word, start, end in timings:
-        if current and current_len + len(word) + 1 > 16:
-            lines.append(current)
-            current, current_len = [], 0
-        current.append((word, start, end))
-        current_len += len(word) + 1
+    chunks, current = [], []
+    for item in timings:
+        current.append(item)
+        if len(current) >= 3:
+            chunks.append(current)
+            current = []
     if current:
-        lines.append(current)
-    body_lines = []
-    for line in lines:
+        if chunks and len(current) == 1:
+            chunks[-1].extend(current)  # avoid a lone last word (max 4)
+        else:
+            chunks.append(current)
+
+    def ts(sec):
+        cs = max(0, int(round(sec * 100)))
+        return f"0:{cs // 6000:02d}:{(cs // 100) % 60:02d}.{cs % 100:02d}"
+
+    events = []
+    for idx, chunk in enumerate(chunks):
+        start = 0.0 if idx == 0 else chunk[0][1]
+        end = chunks[idx + 1][0][1] if idx + 1 < len(chunks) else scene_duration
         parts = []
-        for word, start, end in line:
-            cs = max(5, int(round((end - start) * 100)))
+        for word, w_start, w_end in chunk:
+            cs = max(5, int(round((w_end - w_start) * 100)))
             safe = word.replace("{", "(").replace("}", ")").replace("\\", "/")
             parts.append(f"{{\\k{cs}}}{safe}")
-        body_lines.append(" ".join(parts))
-    end_cs = int(scene_duration * 100)
-    end_ts = f"0:{end_cs // 6000:02d}:{(end_cs // 100) % 60:02d}.{end_cs % 100:02d}"
+        events.append(f"Dialogue: 0,{ts(start)},{ts(end)},Cap,,0,0,0,,"
+                      + " ".join(parts) + "\n")
     return (
         "[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\n\n"
         "[V4+ Styles]\n"
@@ -963,7 +1104,7 @@ def build_ass(text, boundaries, scene_duration):
         "-1,0,0,0,100,100,0,0,1,5,2,2,40,40,260,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-        f"Dialogue: 0,0:00:00.00,{end_ts},Cap,,0,0,0,,{{\\fad(0,60)}}" + "\\N".join(body_lines) + "\n"
+        + "".join(events)
     )
 
 
@@ -1032,10 +1173,11 @@ def pexels(keyword, out, topic=""):
     raise RuntimeError(f"no footage for {keyword!r} ({last_err})")
 
 
-def grade_filter():
+def grade_filter(niche=""):
     """Cinematic grade: saturation/contrast/brightness lift, mild S-curve,
-    light sharpening and vignette. Applied to footage only, before captions
-    are burned in. Returns '' when the grade is effectively disabled."""
+    light sharpening and vignette, plus a niche tint (ocean dark blue/teal,
+    space black-orange warmth). Footage only, before captions. Returns ''
+    when the grade is effectively disabled."""
     parts = []
     if (abs(GRADE_SATURATION - 1) > 0.001 or abs(GRADE_CONTRAST - 1) > 0.001
             or abs(GRADE_BRIGHTNESS) > 0.001):
@@ -1047,10 +1189,14 @@ def grade_filter():
         parts.append(f"unsharp=5:5:{GRADE_UNSHARP:.2f}:5:5:0.0")
     if GRADE_VIGNETTE > 0.001:
         parts.append(f"vignette=angle={GRADE_VIGNETTE:.3f}")
+    if parts and niche == "ocean":
+        parts.append("colorbalance=bs=0.12:bm=0.08:bh=0.05:rs=-0.04")
+    elif parts and niche == "space":
+        parts.append("colorbalance=rs=0.06:rm=0.03:bs=-0.05")
     return ",".join(parts)
 
 
-def render_shot(clip, out, seconds, zoom_total):
+def render_shot(clip, out, seconds, zoom_total, topic=""):
     """One shot: fill 720x1280, zoom in smoothly, light cinematic grade.
     Falls back to ungraded if the grade filter fails for any reason."""
     frames = max(1, round(seconds * 30))
@@ -1062,7 +1208,7 @@ def render_shot(clip, out, seconds, zoom_total):
     base_vf = ("scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,fps=30,"
                f"zoompan=z='1+{zoom_total:.4f}*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
                f":d=1:s=720x1280:fps=30,setsar=1")
-    grade = grade_filter()
+    grade = grade_filter(classify_niche(topic))
     attempts = [base_vf + ("," + grade if grade else "")]
     if grade:
         attempts.append(base_vf)
@@ -1115,7 +1261,8 @@ def render_scene(i, scene):
         clip, shot = W / f"c{i}_{j}.mp4", W / f"shot{i}_{j}.mp4"
         try:
             pexels(scene["keyword"], str(clip), topic=scene.get("topic", ""))
-            render_shot(clip, shot, shot_seconds, zoom if j == 0 else 0.08)
+            render_shot(clip, shot, shot_seconds, zoom if j == 0 else 0.08,
+                        topic=scene.get("topic", ""))
         except Exception as e:
             print(f"footage warning: scene {i} shot {j} failed ({e}); using moving gradient", flush=True)
             render_gradient_shot(shot, shot_seconds)
@@ -1337,7 +1484,8 @@ def upload(path, title, desc, tags):
                         scopes=["https://www.googleapis.com/auth/youtube.upload"])
     yt = build("youtube", "v3", credentials=creds)
     body = {"snippet": {"title": f"{title} #Shorts"[:100],
-                        "description": f"{desc}\n\nMade with AI voice and stock footage.\n\n{make_hashtags(tags)}",
+                        "description": desc if "Made with AI" in desc else
+                        f"{desc}\n\nMade with AI voice and stock footage.\n\n{make_hashtags(tags)}",
                         "tags": tags, "categoryId": "27"},
             # Synthetic-media disclosure: AI voice + generated music.
             "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
