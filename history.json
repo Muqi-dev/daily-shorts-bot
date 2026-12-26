@@ -38,7 +38,8 @@
   "Vibrating alert",
   "Rogue wave",
   "Mobile phone use in schools",
-  "Time dilation"
+  "Time dilation",
+  "Michelle Drouin"
  ],
  "results": [
   {
@@ -426,6 +427,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2ea7f4b153ef714d409270"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-26 06:35",
+   "topic": "Michelle Drouin",
+   "niche": "tech",
+   "title": "Your Phone Is Tricking Your Body",
+   "hook": "Your phone is tricking your body.",
+   "duration_s": 29.4,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/bc0rqCmCSNk"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1704959121034636"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18660839629029342"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b2f19f33b7750b7eac9c460"
     },
     "Telegram video": {
      "status": "OK",
