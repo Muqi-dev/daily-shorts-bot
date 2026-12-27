@@ -40,7 +40,8 @@
   "Mobile phone use in schools",
   "Time dilation",
   "Michelle Drouin",
-  "Brine pool"
+  "Brine pool",
+  "Badain Jaran Desert"
  ],
  "results": [
   {
@@ -490,6 +491,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b2ff787c8baf3bd32d824f5"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-27 06:35",
+   "topic": "Badain Jaran Desert",
+   "niche": "tech",
+   "title": "The SCARIEST Desert In China \ud83d\udc2a #TechFacts",
+   "hook": "This massive desert could trap you forever.",
+   "duration_s": 28.7,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/mzo3JTk5Eos"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "2205554573383455"
+    },
+    "Instagram": {
+     "status": "FAILED",
+     "detail": "Meta rejected a parameter: check META_PAGE_ID is the numeric Page ID and IG_USER_ID is correct. Graph error code=100 subcode=33 type=GraphMethodException Unsupported post request. Object with ID '17841436785168318' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentatio"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b306b56b240e18b873331b8"
     },
     "Telegram video": {
      "status": "OK",
