@@ -78,6 +78,13 @@ becomes tech; nature topics classify ocean/nature), description hashtags
 are niche-specific only, and scene 1 rejects wide/landscape/aerial-empty
 keywords in favour of a close-up subject filling the frame.
 
+v4.6.2 (2026-12-27, Muqeet approved, from actual-video competitor compare):
+captions ~20% bigger with the spoken/key word enlarged ~130% in yellow,
+voice faster and less deep (Christopher +18%, pitch +3Hz) with word
+targets raised so lengths stay niche-appropriate, the full comment
+question shown as an end-card for the last ~2s, and hook validation is
+strict: a warning hook never posts (identity fallback replaces it).
+
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
 import requests
@@ -112,9 +119,13 @@ MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 # Conversational American narrator (competitor winners are medium-fast
 # and personal, not deep/slow documentary). Env overrides + fallbacks kept.
 VOICE = os.environ.get("VOICE", "en-US-ChristopherNeural")
-RATE = os.environ.get("VOICE_RATE", "+3%")
-PITCH = os.environ.get("VOICE_PITCH", "+0Hz")
+RATE = os.environ.get("VOICE_RATE", "+18%")
+PITCH = os.environ.get("VOICE_PITCH", "+3Hz")
 FALLBACK_VOICE = "en-US-GuyNeural"  # used only if the main voice fails
+# Competitor captions: big white bold, thick black outline, bottom-centre,
+# spoken/key word enlarged ~130% in yellow (actual-video compare v4.6.2).
+CAPTION_FONT_SIZE = 65
+CAPTION_HIGHLIGHT_FONT_SIZE = 85
 PRIVACY = os.environ.get("PRIVACY", "private")
 UPLOAD = os.environ.get("UPLOAD", "true").lower() == "true"
 # Music sits this many dB below the measured voice level. Smaller = louder music
@@ -765,9 +776,11 @@ def script_word_count(scenes):
 def script_target(title):
     """(min_words, max_words, scene_range) by niche: psychology/identity
     story videos run 45-60s, space/ocean/mystery stay 25-35s."""
+    # v4.6.2 voice is +18% (was +3%), so targets carry more words to keep
+    # the same on-screen lengths at the faster competitor pace.
     if classify_niche(title) in ("psychology", "identity"):
-        return 110, 140, "8 to 10"
-    return 70, 90, "6 to 8"
+        return 120, 155, "8 to 10"
+    return 75, 95, "6 to 8"
 
 
 NICHE_EMOJI = {"psychology": "\U0001F9E0", "identity": "\U0001F9E0",
@@ -861,6 +874,7 @@ def build_description(summary, topic, ending=""):
 def _script_once(title, source, feedback=""):
     lo, hi, scene_range = script_target(title)
     psych = classify_niche(title) in ("psychology", "identity")
+    middle_words = "16 to 19" if psych else "13 to 16"
     list_variant = psych and random.random() < 0.34
     s = gemini(f"""You write narration for YouTube Shorts and Reels that everyday people in the US enjoy.
 RULES:
@@ -890,7 +904,8 @@ RULES:
 {'- PSYCHOLOGY RULE: name the effect clearly (its real name from SOURCE, like Zeigarnik Effect or spotlight effect) and give ONE everyday example a viewer lives daily (like forgetting why you walked into a room).' if psych else ''}
 - {lo} to {hi} words total, {scene_range} scenes. This is strict: count the words.
   Scene 1 is 4-8 words and scene 2 max 7, so every middle scene MUST be
-  13 to 16 words (two short sentences) or the total will be too short.
+  {middle_words} words (two short sentences) or the total will be too short.
+  The voice is fast, so do not write short middle scenes.
   A script under {lo} words will be rejected and sent back.
 - Title: max 55 chars, competitor pattern: a CAPS fear word ("The SCARIEST
   Fact About SPACE"), a number ("7 Dark Psychology Facts"), or a Why / He /
@@ -948,7 +963,9 @@ def _script_problems(s, title, recent_hooks=()):
     problems = []
     hook_reason = validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks)
     if hook_reason:
-        problems.append(f"scene 1 hook {s['scenes'][0]['text']!r} rejected: {hook_reason}")
+        problems.append(f"scene 1 hook {s['scenes'][0]['text']!r} rejected: {hook_reason}. "
+                        "Rewrite scene 1 as 4-8 words ONLY, starting with If you, "
+                        "Your brain, Imagine, or This could, naming a concrete danger")
     loop_reason = validate_loop_ending(s["scenes"])
     if loop_reason:
         problems.append(f"ending rejected: {loop_reason}")
@@ -956,7 +973,7 @@ def _script_problems(s, title, recent_hooks=()):
     lo, hi, _ = script_target(title)
     if words < lo - 5:
         problems.append(f"script is only {words} words, need {lo}-{hi}: add {lo - words} more "
-                        f"words by expanding middle scenes to 13-16 words each or adding "
+                        f"words by expanding middle scenes or adding "
                         f"a scene before the ending question")
     elif words > hi + 10:
         problems.append(f"script is {words} words, need {lo}-{hi}: cut {words - hi} words")
@@ -978,7 +995,7 @@ def _script_score(s, title, recent_hooks=()):
     lo, hi, _ = script_target(title)
     score = 0
     if validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks):
-        score += 100
+        score += 1000  # an identity hook always beats a warning hook
     if words < lo - 5:
         score += (lo - 5 - words) * 2
     elif words > hi + 10:
@@ -986,6 +1003,21 @@ def _script_score(s, title, recent_hooks=()):
     if validate_loop_ending(s["scenes"]):
         score += 10
     return score
+
+
+FALLBACK_HOOKS = ("Imagine this could hurt you",
+                  "Your brain never saw this coming",
+                  "If you hear this, stop",
+                  "This could destroy your sleep tonight")
+
+
+def fallback_hook(recent_hooks=()):
+    """Identity/danger hook used when every Gemini attempt fails validation,
+    so a warning hook never posts."""
+    for h in FALLBACK_HOOKS:
+        if validate_hook(h, recent_hooks=recent_hooks) is None:
+            return h
+    return FALLBACK_HOOKS[0]
 
 
 def write_script(title, source, recent_hooks=()):
@@ -1022,7 +1054,10 @@ def write_script(title, source, recent_hooks=()):
               f"retries; video will be shorter than target", flush=True)
     hook_reason = validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks)
     if hook_reason:
-        print(f"hook warning: {s['scenes'][0]['text']!r} ({hook_reason}); posting anyway", flush=True)
+        fixed = fallback_hook(recent_hooks)
+        print(f"hook fix: {s['scenes'][0]['text']!r} ({hook_reason}) "
+              f"replaced with identity hook {fixed!r}", flush=True)
+        s["scenes"][0]["text"] = fixed
     if validate_loop_ending(s["scenes"]):
         # Guarantee a looping question ending without a dead-end card.
         s["scenes"][-1] = {"text": "How accurate was this for you?",
@@ -1098,7 +1133,7 @@ def tts(text, path):
 
     attempts = [(VOICE, RATE, PITCH)] * 3
     if VOICE != FALLBACK_VOICE:
-        attempts += [(FALLBACK_VOICE, "+3%", None)] * 2
+        attempts += [(FALLBACK_VOICE, "+18%", None)] * 2
     for voice, rate, pitch in attempts:
         try:
             boundaries = asyncio.run(run(voice, rate, pitch))
@@ -1140,10 +1175,14 @@ def word_timings(text, boundaries, duration):
     return out
 
 
-def build_ass(text, boundaries, scene_duration):
-    """ASS phrase captions (competitor style): white bold, black outline,
-    bottom-centre, 2-4 words at a time, spoken word highlighted yellow via
-    karaoke timing. Each phrase is its own Dialogue event."""
+def build_ass(text, boundaries, scene_duration, ending_question=""):
+    """ASS phrase captions (competitor style): big white bold, thick black
+    outline, bottom-centre, 2-4 words at a time; the spoken/key word is
+    enlarged ~130% in yellow, words already spoken stay yellow, upcoming
+    words stay white. One Dialogue event per word-step so the enlarged
+    highlight moves with the voice. When ending_question is given (last
+    scene), the full comment question also shows as an end-card for the
+    last ~2 seconds."""
     timings = word_timings(text.upper(), boundaries, max(scene_duration - 0.15, 0.5))
     chunks, current = [], []
     for item in timings:
@@ -1161,32 +1200,53 @@ def build_ass(text, boundaries, scene_duration):
         cs = max(0, int(round(sec * 100)))
         return f"0:{cs // 6000:02d}:{(cs // 100) % 60:02d}.{cs % 100:02d}"
 
+    def safe(word):
+        return word.replace("{", "(").replace("}", ")").replace("\\", "/")
+
     events = []
     for idx, chunk in enumerate(chunks):
-        start = 0.0 if idx == 0 else chunk[0][1]
-        end = chunks[idx + 1][0][1] if idx + 1 < len(chunks) else scene_duration
-        parts = []
-        for word, w_start, w_end in chunk:
-            cs = max(5, int(round((w_end - w_start) * 100)))
-            safe = word.replace("{", "(").replace("}", ")").replace("\\", "/")
-            parts.append(f"{{\\k{cs}}}{safe}")
-        events.append(f"Dialogue: 0,{ts(start)},{ts(end)},Cap,,0,0,0,,"
-                      + " ".join(parts) + "\n")
+        chunk_start = 0.0 if idx == 0 else chunk[0][1]
+        chunk_end = chunks[idx + 1][0][1] if idx + 1 < len(chunks) else scene_duration
+        for step in range(len(chunk)):
+            start = chunk_start if step == 0 else max(chunk[step][1], chunk_start)
+            end = chunk[step + 1][1] if step + 1 < len(chunk) else chunk_end
+            end = max(end, start + 0.05)
+            parts = []
+            for j, (word, _ws, _we) in enumerate(chunk):
+                if j == step:
+                    parts.append(
+                        f"{{\\fs{CAPTION_HIGHLIGHT_FONT_SIZE}\\1c&H00E6FF&}}"
+                        f"{safe(word)}{{\\r}}")
+                elif j < step:
+                    parts.append(f"{{\\1c&H00E6FF&}}{safe(word)}{{\\r}}")
+                else:
+                    parts.append(f"{{\\1c&HFFFFFF&}}{safe(word)}{{\\r}}")
+            events.append(f"Dialogue: 0,{ts(start)},{ts(end)},Cap,,0,0,0,,"
+                          + " ".join(parts) + "\n")
+    if ending_question and ending_question.strip().endswith("?"):
+        q = ending_question.strip().upper()
+        wrapped = "\\N".join(safe(l) for l in textwrap.wrap(q, 22))
+        card_start = max(0.0, scene_duration - 2.0)
+        events.append(
+            f"Dialogue: 1,{ts(card_start)},{ts(scene_duration)},EndCard,,0,0,0,,"
+            f"{{\\1c&H00E6FF&}}{wrapped}{{\\r}}\n")
     return (
         "[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\n\n"
         "[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        # Primary (sung) = yellow, Secondary (unsung) = white, outline black.
+        # White bold, thick black outline; spoken word enlarged yellow inline.
         # Alignment 2 + MarginV 260 = lower-third safe area, faces stay visible.
-        "Style: Cap,Montserrat ExtraBold,54,&H0000E6FF,&H00FFFFFF,&H00000000,&H64000000,"
-        "-1,0,0,0,100,100,0,0,1,5,2,2,40,40,260,1\n\n"
+        f"Style: Cap,Montserrat ExtraBold,{CAPTION_FONT_SIZE},&H00FFFFFF,&H00FFFFFF,"
+        "&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,2,2,40,40,260,1\n"
+        # End-card: full comment question, middle of screen, boxed.
+        "Style: EndCard,Montserrat ExtraBold,58,&H00FFFFFF,&H00FFFFFF,"
+        "&H00000000,&H96000000,-1,0,0,0,100,100,0,0,3,4,0,5,50,50,0,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         + "".join(events)
     )
-
 
 def dur(p):
     return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p]).decode().strip())
@@ -1327,7 +1387,7 @@ def render_gradient_shot(out, seconds):
     subprocess.run(cmd, check=True)
 
 
-def render_scene(i, scene):
+def render_scene(i, scene, ending_question=""):
     voice, out = W / f"v{i}.mp3", W / f"s{i}.mp4"
     boundaries = tts(scene["text"], str(voice))
     voice_dur = dur(str(voice))
@@ -1359,7 +1419,7 @@ def render_scene(i, scene):
     # libass is unavailable, so captions can never block the post.
     # Voice and text start on frame 1: no intro hold, no audio delay.
     ass_file = W / f"cap{i}.ass"
-    ass_file.write_text(build_ass(scene["text"], boundaries, d))
+    ass_file.write_text(build_ass(scene["text"], boundaries, d, ending_question))
     fonts_dir = str(pathlib.Path(FONT).parent)
     vf_ass = f"fps=30,setsar=1,ass={ass_file}:fontsdir={fonts_dir}"
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(visual),
@@ -1373,7 +1433,7 @@ def render_scene(i, scene):
         print(f"caption warning: ASS karaoke failed for scene {i} ({e}); "
               "falling back to whole-line captions", flush=True)
         lines = textwrap.wrap(scene["text"].upper(), 16)
-        fs = min(52, int(560 / (0.82 * max(len(l) for l in lines))))
+        fs = min(62, int(640 / (0.82 * max(len(l) for l in lines))))
         lh = int(fs * 1.3)
         y0 = int(1280 * 0.72 - len(lines) * lh / 2)  # lower-third safe area
         vf = "fps=30,setsar=1"
@@ -1383,6 +1443,16 @@ def render_scene(i, scene):
             vf += (f",drawtext=fontfile={FONT}:textfile={lf}:expansion=none:fontcolor=0xFFE600:fontsize={fs}:"
                    f"borderw=5:bordercolor=black:shadowcolor=black@0.6:shadowx=3:shadowy=3:"
                    f"x=(w-text_w)/2:y={y0 + j * lh}")
+        if ending_question and ending_question.strip().endswith("?"):
+            qlines = textwrap.wrap(ending_question.strip().upper(), 20)
+            for j, line in enumerate(qlines):
+                qf = W / f"end{i}_{j}.txt"
+                qf.write_text(line)
+                vf += (f",drawtext=fontfile={FONT}:textfile={qf}:expansion=none:"
+                       f"fontcolor=0xFFE600:fontsize=54:borderw=6:bordercolor=black:"
+                       f"box=1:boxcolor=black@0.6:boxborderw=18:"
+                       f"x=(w-text_w)/2:y={500 + j * 72}:"
+                       f"enable='between(t,{max(0.0, d - 2.0):.2f},{d:.2f})'")
         cmd[cmd.index(vf_ass)] = vf
         subprocess.run(cmd, check=True)
     return out.name
@@ -1608,7 +1678,8 @@ def main():
     recent_hooks = [r.get("hook", "") for r in past_results if r.get("upload")][-8:]
     s = write_script(topic, source, recent_hooks=recent_hooks)
     print("Title:", s["title"])
-    names = [render_scene(i, sc) for i, sc in enumerate(s["scenes"])]
+    names = [render_scene(i, sc, sc["text"] if i == len(s["scenes"]) - 1 else "")
+             for i, sc in enumerate(s["scenes"])]
     (W / "list.txt").write_text("".join(f"file '{n}'\n" for n in names))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(W / "list.txt"),
                     "-c", "copy", "-movflags", "+faststart", "raw.mp4"], check=True)
