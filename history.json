@@ -41,7 +41,8 @@
   "Time dilation",
   "Michelle Drouin",
   "Brine pool",
-  "Badain Jaran Desert"
+  "Badain Jaran Desert",
+  "Bioluminescence"
  ],
  "results": [
   {
@@ -522,6 +523,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b306b56b240e18b873331b8"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-27 22:21",
+   "topic": "Bioluminescence",
+   "niche": "ocean",
+   "title": "The SCARIEST Glow In Nature \ud83c\udf0a #MysteryFacts",
+   "hook": "Imagine this could hurt you",
+   "duration_s": 26.3,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/YvoKeT0taac"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1919987076097723"
+    },
+    "Instagram": {
+     "status": "FAILED",
+     "detail": "Meta rejected a parameter: check META_PAGE_ID is the numeric Page ID and IG_USER_ID is correct. Graph error code=100 subcode=33 type=GraphMethodException Unsupported post request. Object with ID '17841436785168318' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentatio"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b314917099bea9d031dc5dc"
     },
     "Telegram video": {
      "status": "OK",
