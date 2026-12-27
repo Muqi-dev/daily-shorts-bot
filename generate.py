@@ -72,6 +72,12 @@ v4.6 (2026-12-26, competitor style, Muqeet approved): identity/danger
     question on screen at the end, description template with ~12 hashtags,
     psychology numbered-list variant, everyday-secret topics, niche grade.
 
+v4.6.1 (2026-12-27, Muqeet approved): niche classification uses word
+boundaries (Badain Jaran Desert no longer reads "ai" inside Badain and
+becomes tech; nature topics classify ocean/nature), description hashtags
+are niche-specific only, and scene 1 rejects wide/landscape/aerial-empty
+keywords in favour of a close-up subject filling the frame.
+
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
 import requests
@@ -486,6 +492,12 @@ BANNED_KEYWORD_WORDS = ("wide shot", "wide", "panoramic", "horizon", "empty sky"
                         "light streaks", "blurred", "blur", "gradient", "sparkles",
                         "lens flare", "defocused", "out of focus", "colorful lights",
                         "stage lights", "city lights", "string lights", "fairy lights")
+# Scene 1 only: wide establishing shots lose the scroll-stop (2026-12-27
+# Badain Jaran opened on a wide dune/sky frame). Later scenes may use them.
+SCENE1_WIDE_WORDS = ("landscape", "aerial", "drone", "scenic", "vista",
+                     "panorama", "skyline", "bird's eye", "birds eye",
+                     "overhead view", "establishing shot", "long shot",
+                     "full shot", "wide angle", "wide-angle")
 # A keyword must name a concrete visible subject: a person doing something,
 # an animal, an object, or a place with activity in it.
 CONCRETE_SUBJECT_WORDS = (
@@ -504,6 +516,8 @@ CONCRETE_SUBJECT_WORDS = (
     "letters", "map", "door", "stairs", "bridge", "tunnel", "cave", "ruins",
     "castle", "village", "farm", "factory", "airport", "harbor", "beach",
     "flames", "fire", "wood", "snow", "stars", "head", "mirror",
+    "dune", "dunes", "sand", "lake", "volcano", "waterfall", "glacier",
+    "canyon", "cliff", "reef", "coral", "camel",
 )
 BUSY_FALLBACK_KEYWORDS = ["ocean waves crashing rocks", "golden hour city crowd",
                           "hands holding old map", "people walking old town",
@@ -515,7 +529,7 @@ NICHE_FALLBACK_KEYWORDS = {
     "identity": ["closeup woman eyes", "person looking mirror closeup",
                  "closeup man face thinking", "hands writing name paper",
                  "woman smiling sunlight cafe", "person choosing colorful clothes"],
-    "mystery": ["hands holding old map", "island ocean aerial waves",
+    "mystery": ["hands holding old map", "island ocean waves crashing",
                 "explorer ship ocean storm", "person exploring ancient ruins",
                 "man exploring cave torch", "dramatic waves crashing rocks"],
     "space": ["astronaut space station", "telescope starry night sky", "rocket launching sky",
@@ -523,6 +537,12 @@ NICHE_FALLBACK_KEYWORDS = {
     "tech": ["closeup hands scrolling phone", "person typing computer", "robot hand laboratory",
              "person speaking microphone closeup", "headphones listening closeup",
              "scientist working computer"],
+    "ocean": ["closeup ocean waves crashing rocks", "person walking sand dune closeup",
+              "closeup sand dune texture wind", "waterfall cliff closeup water",
+              "person standing mountain cliff", "closeup lake water reflection"],
+    "everyday": ["closeup hand holding key door", "person listening headphones closeup",
+                 "closeup train wheels track", "hands opening old door",
+                 "woman surprised mirror closeup", "closeup clock gears"],
     "history": ["hands holding old map", "people walking old town",
                 "castle ruins golden hour", "museum visitors exhibits",
                 "explorer ship ocean", "person exploring ancient ruins"],
@@ -537,6 +557,14 @@ PERSON_TOPIC_WORDS = ("brain", "mind", "body", "face", "eyes", "memory", "dream"
                       "sleep", "fear", "psychology", "delusion", "syndrome",
                       "pareidolia", "phantom limb", "human", "person", "people",
                       "combustion", "procrastination", "illusion", "voices")
+def _word_match(word, text):
+    """Whole-word (or phrase) match, optional plural. Substring matching
+    misread Badain as "ai" -> tech (2026-12-27), and would read war in
+    warning, star in start, king in thinking, sea in search."""
+    return re.search(rf"\b{re.escape(str(word).strip().lower())}(?:s|es)?\b",
+                     str(text).lower()) is not None
+
+
 # Topic word -> footage that actually shows that subject.
 TOPIC_FOOTAGE_HINTS = (
     # Audio/voice/AI first: run 2026-12-21 "Audio deepfake" fell through to
@@ -552,28 +580,30 @@ TOPIC_FOOTAGE_HINTS = (
     (("time", "clock", "hourglass", "century"), "clock gears closeup"),
     (("money", "rich", "bank", "gold", "treasure"), "hands counting money closeup"),
     (("disease", "illness", "virus", "infection", "body"), "doctor examining patient"),
-    (("island",), "island ocean aerial waves"),
+    (("island",), "island ocean waves crashing"),
     (("map", "manuscript", "voynich", "letter", "book"), "hands holding old map"),
-    (("ocean", "sea", "bloop", "underwater", "ship", "boat"), "explorer ship ocean waves"),
+    (("ship", "boat"), "explorer ship ocean storm"),
+    (("ocean", "sea", "bloop", "underwater"), "closeup ocean waves crashing rocks"),
     (("mountain", "pass", "dyatlov", "snow"), "snowy mountain hikers storm"),
     (("ruins", "ancient", "castle", "temple", "pyramid"), "person exploring ancient ruins"),
     (("cave", "tunnel"), "man exploring cave torch"),
     (("planet", "star", "galaxy", "voyager", "space", "moon", "mars"), "earth from space stars"),
     (("signal", "radio", "telescope"), "telescope starry night sky"),
     (("brain", "mind", "memory", "dream", "delusion", "pareidolia"), "closeup woman eyes"),
-    (("robot", "artificial", " ai ", "bots"), "robot hand laboratory"),
+    (("robot", "artificial", "ai", "bots"), "robot hand laboratory"),
     (("internet", "phone", "computer", "online"), "closeup hands scrolling phone"),
     (("city", "town", "village", "street"), "golden hour city crowd"),
     (("forest", "woods", "tree"), "person walking foggy forest"),
-    (("desert",), "person walking desert dunes"),
+    (("desert", "dune", "sand"), "person walking sand dune closeup"),
+    (("lake", "waterfall", "glacier", "volcano", "canyon"), "closeup lake water reflection"),
     (("fire", "combustion", "burning"), "flames burning wood closeup"),
 )
 
 
 def _topic_derived_keyword(topic, scene_index=0):
-    text = f" {str(topic or '').lower()} "
+    text = str(topic or "").lower()
     for words, kw in TOPIC_FOOTAGE_HINTS:
-        if any(w in text for w in words):
+        if any(_word_match(w, text) for w in words):
             return kw
     fallbacks = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS) \
         if topic else BUSY_FALLBACK_KEYWORDS
@@ -583,13 +613,13 @@ def _topic_derived_keyword(topic, scene_index=0):
 def _is_person_topic(topic, scene_text=""):
     # Audio/voice-tech topics need microphone/headphones footage, not a
     # generic face, even though scene text mentions voices.
-    if any(w in str(topic).lower() for w in
-           ("deepfake", "audio", "voice clon", "speech synthesis")):
+    if any(_word_match(w, topic) for w in
+           ("deepfake", "audio", "voice cloning", "speech synthesis")):
         return False
     text = f"{topic} {scene_text}".lower()
-    if classify_niche(topic) == "psychology":
+    if classify_niche(topic) in ("psychology", "identity"):
         return True
-    return any(w in text for w in PERSON_TOPIC_WORDS)
+    return any(_word_match(w, text) for w in PERSON_TOPIC_WORDS)
 
 
 def sanitize_keyword(keyword, scene_index=0, topic="", scene_text=""):
@@ -603,6 +633,8 @@ def sanitize_keyword(keyword, scene_index=0, topic="", scene_text=""):
         reason = "empty keyword"
     elif any(b in kw for b in BANNED_KEYWORD_WORDS):
         reason = "banned/abstract keyword"
+    elif scene_index == 0 and any(_word_match(w, kw) for w in SCENE1_WIDE_WORDS):
+        reason = "scene-1 wide/landscape keyword, subject must fill frame"
     elif not any(re.search(rf"\b{re.escape(w)}\b", kw) for w in CONCRETE_SUBJECT_WORDS):
         reason = "no concrete subject"
     elif topic and any(re.search(rf"\b{w}\b", kw) for w in MEDICAL_WORDS) \
@@ -635,14 +667,16 @@ def sanitize_keyword(keyword, scene_index=0, topic="", scene_text=""):
         if reason in ("banned/abstract keyword", "empty keyword", "no concrete subject") and topic:
             hint = _topic_derived_keyword(topic, scene_index)
             niche_list = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS)
-            replacement = hint if hint not in niche_list else niche_list[scene_index % len(niche_list)]
-        if scene_index == 0 and "closeup" not in replacement and \
-                replacement.split()[0] in ("person", "woman", "man"):
+            # Scene 1 always gets the topic-matched hint (a desert opener
+            # must not rotate into ocean waves); later scenes rotate.
+            replacement = hint if scene_index == 0 or hint not in niche_list \
+                else niche_list[scene_index % len(niche_list)]
+        if scene_index == 0 and "closeup" not in replacement \
+                and "close-up" not in replacement:
             replacement = "closeup " + replacement
         print(f"keyword fix: scene {scene_index} {keyword!r} -> {replacement!r} ({reason})", flush=True)
         return replacement
-    if scene_index == 0 and "closeup" not in kw and "close-up" not in kw and \
-            kw.split()[0] in ("person", "woman", "man"):
+    if scene_index == 0 and "closeup" not in kw and "close-up" not in kw:
         kw = "closeup " + kw  # scene-1 subject must fill the frame
     return kw
 
@@ -750,6 +784,40 @@ NICHE_HASHTAG = {"psychology": "#PsychologyFacts", "identity": "#PsychologyFacts
                  "history": "#HistoryFacts", "everyday": "#DidYouKnow"}
 
 
+LAND_NATURE_WORDS = ("desert", "dune", "lake", "mountain", "forest", "cave",
+                     "volcano", "waterfall", "glacier", "canyon", "sand")
+NICHE_DESCRIPTION_TAGS = {
+    "psychology": ["#PsychologyFacts", "#Psychology", "#MindFacts",
+                   "#BrainFacts", "#HumanBehavior", "#DarkPsychology"],
+    "identity": ["#PsychologyFacts", "#Personality", "#PersonalityFacts",
+                 "#MindFacts", "#HumanBehavior", "#KnowYourself"],
+    "mystery": ["#MysteryFacts", "#Mystery", "#UnsolvedMystery",
+                "#StrangeFacts", "#DarkHistory", "#Unexplained"],
+    "space": ["#SpaceFacts", "#Space", "#Universe", "#Astronomy",
+              "#Cosmos", "#NASA"],
+    "ocean": ["#OceanMystery", "#OceanFacts", "#DeepSea", "#Ocean",
+              "#SeaCreatures", "#NatureMystery"],
+    "nature": ["#NatureFacts", "#Nature", "#EarthFacts", "#WildNature",
+               "#PlanetEarth", "#NatureMystery"],
+    "tech": ["#TechFacts", "#Technology", "#ArtificialIntelligence",
+             "#FutureTech", "#TechNews", "#Innovation"],
+    "history": ["#HistoryFacts", "#History", "#AncientHistory",
+                "#HistoricalFacts", "#PastMysteries", "#HistoryLovers"],
+    "everyday": ["#DidYouKnow", "#EverydayMystery", "#StrangeFacts",
+                 "#HiddenFacts", "#MindBlown", "#CuriousFacts"],
+}
+
+
+def _is_land_nature(topic):
+    return any(_word_match(w, topic) for w in LAND_NATURE_WORDS)
+
+
+def _niche_hashtag(topic, niche):
+    if niche == "ocean" and _is_land_nature(topic):
+        return "#NatureFacts"
+    return NICHE_HASHTAG.get(niche, "#Facts")
+
+
 def normalize_title(title, topic=""):
     """Competitor title: <=55 chars, CAPS fear word when present (number /
     Why / Can You / This openers come from the prompt), 1 emoji, 1 niche
@@ -758,10 +826,11 @@ def normalize_title(title, topic=""):
     t = re.sub(r"\s+", " ", t) or str(topic)
     for w in TITLE_FEAR_WORDS:
         t = re.sub(rf"\b{w}\b", w.upper(), t, flags=re.I)
-    niche = classify_niche(topic)
-    tag = NICHE_HASHTAG.get(niche, "#Facts")
-    emoji = "" if any(ord(c) > 0x2500 for c in t) else \
-        " " + NICHE_EMOJI.get(niche, chr(0x1F525))
+    niche = classify_niche(topic or title)
+    tag = _niche_hashtag(topic or title, niche)
+    emoji = "" if any(ord(c) > 0x2500 for c in t) else " " + (
+        "\U0001F3DC" if niche == "ocean" and _is_land_nature(topic or title)
+        else NICHE_EMOJI.get(niche, chr(0x1F525)))
     suffix = f"{emoji} {tag}"
     return (t[:55 - len(suffix)].rstrip(" -") + suffix)[:55].strip()
 
@@ -770,19 +839,21 @@ def build_description(summary, topic, ending=""):
     """Competitor description: 1-line summary + comment question +
     subscribe line + ~12 hashtags + keyword comma-line + AI disclosure."""
     niche = classify_niche(topic)
+    tag_key = "nature" if niche == "ocean" and _is_land_nature(topic) else niche
     tags = ["#Shorts", "#Facts", "#DidYouKnow", "#Viral", "#Trending",
-            NICHE_HASHTAG.get(niche, "#Facts"), "#Mystery", "#Psychology",
-            "#Space", "#Ocean", "#MindFacts", "#ShortsFeed"]
+            "#ShortsFeed"] + NICHE_DESCRIPTION_TAGS.get(
+                tag_key, ["#StrangeFacts", "#MindBlown", "#CuriousFacts",
+                          "#HiddenFacts", "#AmazingFacts", "#FactOfTheDay"])
     tags = list(dict.fromkeys(tags))[:12]
     question = ending.strip() if ending.strip().endswith("?") else \
         "Which fact surprised you most?"
     keywords = ", ".join(dict.fromkeys(
-        [topic.lower(), f"{niche} facts", "shocking facts",
-         "facts you didn't know", "mystery facts", "viral shorts"]))
+        [topic.lower(), f"{tag_key} facts", "shocking facts",
+         "facts you didn't know", f"{tag_key} shorts", "viral shorts"]))
     first = re.split(r"(?<=[.!?])\s+", str(summary or "").strip())[0] \
         or f"A quick look at {topic}."
     return (f"{first}\n\n{question} Comment below! \U0001F447\n"
-            f"Subscribe for a new mystery every day.\n\n"
+            f"Subscribe for a new fact every day.\n\n"
             f"{' '.join(tags)}\n{keywords}\n\n"
             "Made with AI voice and stock footage.")
 
@@ -830,7 +901,7 @@ stock-footage search naming a CONCRETE visible subject doing something, like
 "hand scrolling phone", "crowd walking city", "waves crashing rocks",
 "scientist looking microscope", "person walking foggy street"). The keyword
 MUST depict this scene's actual subject from the topic: a phantom island
-needs "island ocean aerial waves" or "hands holding old map", a brain topic
+needs "island ocean waves crashing" or "hands holding old map", a brain topic
 needs eyes/face/hands, a space topic needs telescope/planet/astronaut.
 Generic face or eyes close-ups are ONLY for scenes about a person, mind or
 body; never use them for places, objects, history, space or mystery topics.
@@ -840,12 +911,15 @@ visuals: no neon lights, bokeh, glowing background, particles, blurred lights
 or light streaks. NEVER an empty room, clean desk, green screen, blank wall
 or still background. Make footage ATTRACTIVE and ON-TOPIC: dramatic or beautiful
 locations, strong color and light, visible motion, close-ups of the actual
-subject (map, island, ocean, brain, machine), like "island ocean aerial
-waves", "golden hour city crowd", "sunset ocean waves". Avoid dull, dark, muddy or generic stock. Scene 1
+subject (map, island, ocean, brain, machine), like "closeup ocean waves
+crashing rocks", "golden hour city crowd", "sunset ocean waves". Avoid dull, dark, muddy or generic stock. Scene 1
 gets the strongest, most eye-catching moving visual of the whole video,
 bright with a clear subject visible in the first frame, never near-black.
 The subject must FILL the frame: close-up or medium shot, never a tiny
-distant figure, wide empty landscape or mostly empty sky.
+distant figure, wide empty landscape or mostly empty sky. Scene 1 keyword
+must start with "closeup" and never use wide, landscape, aerial, drone or
+scenic; for nature use texture/person scale, like "closeup sand dune
+texture person".
 No people's names in keywords.
 Return JSON: {{"title": "", "description": "2 easy sentences", "tags": ["5-8 tags"], "scenes": [{{"text": "", "keyword": ""}}]}}
 SOURCE:
@@ -966,7 +1040,13 @@ NICHE_KEYWORDS = {
                    "effect", "bias", "cognitive", "subconscious"),
     "mystery": ("mystery", "unsolved", "disappeared", "strange", "signal", "manuscript",
                 "incident", "bloop", "ghost", "curse", "lost", "phantom", "island",
-                "ocean", "map", "ship"),
+                "map", "ship"),
+    # Ocean/nature: after mystery so "Phantom island" stays mystery on a tie,
+    # but a plain desert/lake/volcano topic lands here, never tech.
+    "ocean": ("ocean", "sea", "desert", "dune", "lake", "mountain", "forest",
+              "cave", "volcano", "beach", "river", "waterfall", "glacier",
+              "canyon", "reef", "coral", "nature", "animal", "creature",
+              "earthquake", "singing sand", "sand", "island"),
     "space": ("space", "planet", "star", "ocean of", "voyager", "pillars", "galaxy",
               "moon", "mars", "universe", "astronaut", "rogue planet"),
     "tech": ("internet", "bots", "ai", "computer", "phone", "artificial", "robot",
@@ -980,7 +1060,7 @@ def classify_niche(topic, title=""):
     text = f"{topic} {title}".lower()
     best, best_hits = "mystery", 0
     for niche, words in NICHE_KEYWORDS.items():
-        hits = sum(1 for w in words if w in text)
+        hits = sum(1 for w in words if _word_match(w, text))
         if hits > best_hits:
             best, best_hits = niche, hits
     return best
