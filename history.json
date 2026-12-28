@@ -42,7 +42,8 @@
   "Michelle Drouin",
   "Brine pool",
   "Badain Jaran Desert",
-  "Bioluminescence"
+  "Bioluminescence",
+  "Halo effect"
  ],
  "results": [
   {
@@ -554,6 +555,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b314917099bea9d031dc5dc"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-28 06:48",
+   "topic": "Halo effect",
+   "niche": "psychology",
+   "title": "The DANGEROUS Halo Effect \ud83e\udde0 #PsychologyFacts",
+   "hook": "Your own mind is lying to you daily.",
+   "duration_s": 47.9,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/Pfv5lbMsdMY"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1699253508598112"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18455105563132182"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b31bfdf65381f754b78cdc9"
     },
     "Telegram video": {
      "status": "OK",
