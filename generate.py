@@ -160,7 +160,52 @@ UA = {"User-Agent": "faceless-shorts-bot/3.0"}
 W = pathlib.Path("work")
 W.mkdir(exist_ok=True)
 HIST = pathlib.Path("history.json")
-USED_FOOTAGE_IDS = set()  # never reuse the same stock clip twice in one video
+USED_FOOTAGE_IDS = set()  # clips used in THIS video
+USED_FOOTAGE_ORDER = []    # same, in order (persisted to history.json)
+PAST_FOOTAGE_IDS = set()   # clips used in the last ~30 videos (history.json)
+PAST_SCENE1_IDS = set()    # opening clips of past videos: NEVER repeat
+RECENT_KEYWORDS = []       # footage keywords of recent videos (banned reuse)
+
+
+def recent_footage_ids(results, limit=30):
+    """Clip IDs used by the last `limit` uploaded videos, from history
+    records. Before v4.6.3 used-clip tracking was in-memory only, so every
+    run re-picked the same top Pexels results and openings repeated."""
+    ids = set()
+    for r in [r for r in (results or []) if isinstance(r, dict) and r.get("upload")][-limit:]:
+        for cid in r.get("footage_ids", []) or []:
+            if cid is not None:
+                ids.add(cid)
+    return ids
+
+
+def recent_scene1_ids(results, limit=60):
+    ids = set()
+    for r in [r for r in (results or []) if isinstance(r, dict) and r.get("upload")][-limit:]:
+        if r.get("scene1_footage_id") is not None:
+            ids.add(r["scene1_footage_id"])
+        elif r.get("footage_ids"):
+            ids.add(r["footage_ids"][0])
+    return ids
+
+
+def recent_keywords(results, limit=10):
+    kws = []
+    for r in [r for r in (results or []) if isinstance(r, dict) and r.get("upload")][-limit:]:
+        kws += [str(k) for k in (r.get("keywords") or [])]
+    return kws
+
+
+def _keyword_variants(keyword, topic=""):
+    """Query variants so an exhausted result page never forces a repeat:
+    exact, without closeup, topic-derived hint, then niche fallbacks."""
+    kw = re.sub(r"\s+", " ", str(keyword or "").strip().lower())
+    out = [kw]
+    bare = re.sub(r"\bclose-?up\b", "", kw).strip()
+    if bare and bare != kw:
+        out.append(bare)
+        out.append(bare + " closeup")
+    return list(dict.fromkeys([q for q in out if q]))
 
 
 def find_font():
@@ -871,9 +916,12 @@ def build_description(summary, topic, ending=""):
             "Made with AI voice and stock footage.")
 
 
-def _script_once(title, source, feedback=""):
+def _script_once(title, source, feedback="", recent_hooks=(), recent_titles=(), recent_keywords=()):
     lo, hi, scene_range = script_target(title)
     psych = classify_niche(title) in ("psychology", "identity")
+    banned_hooks = "; ".join(list(recent_hooks)[-8:]) or "none"
+    banned_titles = "; ".join(list(recent_titles)[-8:]) or "none"
+    banned_kws = "; ".join(list(dict.fromkeys(recent_keywords))[-24:]) or "none"
     middle_words = "16 to 19" if psych else "13 to 16"
     list_variant = psych and random.random() < 0.34
     s = gemini(f"""You write narration for YouTube Shorts and Reels that everyday people in the US enjoy.
@@ -896,6 +944,8 @@ RULES:
 {"- NUMBERED LIST VARIANT: middle scenes are 7 to 9 numbered facts, Number one, Number two and so on, one fact per scene." if list_variant else "- Middle scenes: the story or facts, one simple idea per scene, fastest payoff first."}
 - ONE named mystery or effect for the whole video, named early. Add ONE hard
   statistic from SOURCE when it has one. Re-hook midway ("But it gets worse").
+- Retention: every scene must raise a new question the next scene answers;
+  never repeat a fact, phrase or visual idea. Strongest fact first.
 - Last scene: ONE identity comment question that also LOOPS back to scene 1,
   like "How accurate was this for you?" or "Which fact surprised you most?"
   This question stays ON SCREEN for the last seconds, so keep it short.
@@ -910,6 +960,15 @@ RULES:
 - Title: max 55 chars, competitor pattern: a CAPS fear word ("The SCARIEST
   Fact About SPACE"), a number ("7 Dark Psychology Facts"), or a Why / He /
   Can You / This opener with the named subject, plus ONE emoji.
+NO-REPEAT RULES (recent videos already used these - viewers saw them):
+- Banned hooks, write a clearly different one: {banned_hooks}
+- Banned titles, do not reuse their wording or pattern: {banned_titles}
+- Banned footage keywords, every keyword must be new: {banned_kws}
+- Every scene keyword must show a DIFFERENT subject or action than every
+  other scene. No two scenes may look alike. Scene 1 keyword must name
+  THIS topic's most strange, specific visible subject in close-up (the
+  named thing itself, never a generic person walking/looking/thinking),
+  so the opening frame could belong to no other video.
 {feedback}Topic: {title}.
 Each scene has "text" (1-2 short spoken sentences) and "keyword" (a 3-4 word English
 stock-footage search naming a CONCRETE visible subject doing something, like
@@ -959,13 +1018,24 @@ SOURCE:
     return s
 
 
-def _script_problems(s, title, recent_hooks=()):
+def _script_problems(s, title, recent_hooks=(), recent_titles=(), recent_keywords=()):
     problems = []
     hook_reason = validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks)
     if hook_reason:
         problems.append(f"scene 1 hook {s['scenes'][0]['text']!r} rejected: {hook_reason}. "
                         "Rewrite scene 1 as 4-8 words ONLY, starting with If you, "
                         "Your brain, Imagine, or This could, naming a concrete danger")
+    kws = [_norm(sc.get("keyword", "")) for sc in s["scenes"]]
+    if len(kws) != len(set(kws)):
+        problems.append("two scenes share the same footage keyword; every "
+                        "scene needs a different subject/action keyword")
+    recent_kw_norm = {_norm(k) for k in (recent_keywords or [])}
+    repeated = [k for k in kws if k and k in recent_kw_norm]
+    if repeated:
+        problems.append(f"footage keyword {repeated[0]!r} was used in a recent "
+                        "video; pick a new specific subject/action")
+    if _norm(s.get("title", "")) in {_norm(t) for t in (recent_titles or [])}:
+        problems.append("title repeats a recent video title; write a different one")
     loop_reason = validate_loop_ending(s["scenes"])
     if loop_reason:
         problems.append(f"ending rejected: {loop_reason}")
@@ -1020,7 +1090,7 @@ def fallback_hook(recent_hooks=()):
     return FALLBACK_HOOKS[0]
 
 
-def write_script(title, source, recent_hooks=()):
+def write_script(title, source, recent_hooks=(), recent_titles=(), recent_keywords=()):
     """Script attempts with up to 3 retries (explicit word-count/expansion
     feedback). The best attempt wins; a short script is accepted only after
     all retries, logged clearly. Never blocks the post."""
@@ -1028,7 +1098,7 @@ def write_script(title, source, recent_hooks=()):
     feedback = ""
     for attempt in range(4):
         try:
-            s = _script_once(title, source, feedback)
+            s = _script_once(title, source, feedback, recent_hooks, recent_titles, recent_keywords)
         except Exception as e:
             if best is None:
                 raise
@@ -1036,7 +1106,7 @@ def write_script(title, source, recent_hooks=()):
             break
         if best is None or _script_score(s, title, recent_hooks) < _script_score(best, title, recent_hooks):
             best = s
-        problems = _script_problems(s, title, recent_hooks)
+        problems = _script_problems(s, title, recent_hooks, recent_titles, recent_keywords)
         if not problems:
             best = s
             break
@@ -1262,55 +1332,76 @@ def plan_shots(duration, first_scene=False):
     return [each] * n
 
 
-def pexels(keyword, out, topic=""):
-    """Downloads one busy portrait clip. Tries the keyword, then topic/niche
-    fallbacks (never cross-niche generic faces/doctors). Never reuses a clip
-    already used in this video. Raises only if all fail."""
+def pexels(keyword, out, topic="", scene_index=None):
+    """Downloads one busy portrait clip. Skips every clip used in this
+    video AND in the last ~30 videos (PAST_FOOTAGE_IDS from history.json);
+    the scene-1 opening clip additionally never repeats any past opening.
+    Tries query variants and Pexels pages 1-3 before giving up, so a
+    repeat is never the easy path. Raises only if all fail."""
     fallbacks = NICHE_FALLBACK_KEYWORDS.get(classify_niche(topic), BUSY_FALLBACK_KEYWORDS) \
         if topic else BUSY_FALLBACK_KEYWORDS
     hint = _topic_derived_keyword(topic) if topic else None
     ordered = ([hint] if hint else []) + fallbacks
-    queries = [keyword] + [q for q in dict.fromkeys(ordered) if q != keyword]
+    queries = _keyword_variants(keyword, topic) + \
+        [q for q in dict.fromkeys(ordered) if q not in _keyword_variants(keyword, topic)]
+    banned = USED_FOOTAGE_IDS | PAST_FOOTAGE_IDS
+    if scene_index == 0:
+        banned = banned | PAST_SCENE1_IDS
     last_err = None
     for q in queries:
-        try:
-            r = requests.get("https://api.pexels.com/videos/search", headers={"Authorization": PEXELS_KEY}, timeout=30,
-                             params={"query": q, "orientation": "portrait", "per_page": 15})
-            vids = r.json().get("videos", []) if r.status_code == 200 else []
-            if r.status_code != 200:
-                last_err = f"Pexels HTTP {r.status_code} for {q!r}"
-                print("footage warning:", last_err, flush=True)
-        except Exception as e:
-            last_err = f"Pexels search failed for {q!r}: {e}"
-            print("footage warning:", last_err, flush=True)
-            continue
-        fresh = [v for v in vids if v.get("id") not in USED_FOOTAGE_IDS]
-        # Prefer higher-resolution clips (sharper, more attractive), random
-        # among the best few so videos do not all look the same.
-        fresh.sort(key=lambda v: (v.get("width") or 0) * (v.get("height") or 0), reverse=True)
-        top = fresh[:6]
-        random.shuffle(top)
-        for v in top + fresh[6:]:
-            files = [f for f in v.get("video_files", [])
-                     if f.get("width") and 540 <= f["width"] <= 1440 and f.get("file_type") == "video/mp4"]
-            files.sort(key=lambda f: abs(f["width"] - 720))
-            if not files:
-                continue
+        pages = [1, 2, 3]
+        random.shuffle(pages)
+        pages.sort(key=lambda pg: pg != 1)  # page 1 first, then shuffled 2/3
+        for page in pages:
             try:
-                resp = requests.get(files[0]["link"], timeout=180)
-                resp.raise_for_status()
-                if len(resp.content) < 50000:
-                    continue
-                pathlib.Path(out).write_bytes(resp.content)
-                USED_FOOTAGE_IDS.add(v.get("id"))
-                if q != keyword:
-                    print(f"footage fallback: {keyword!r} -> {q!r}", flush=True)
-                return out
+                r = requests.get("https://api.pexels.com/videos/search",
+                                 headers={"Authorization": PEXELS_KEY}, timeout=30,
+                                 params={"query": q, "orientation": "portrait",
+                                         "per_page": 20, "page": page})
+                vids = r.json().get("videos", []) if r.status_code == 200 else []
+                if r.status_code != 200:
+                    last_err = f"Pexels HTTP {r.status_code} for {q!r}"
+                    print("footage warning:", last_err, flush=True)
+                    break
             except Exception as e:
-                last_err = f"download failed for {q!r}: {e}"
+                last_err = f"Pexels search failed for {q!r}: {e}"
                 print("footage warning:", last_err, flush=True)
+                break
+            fresh = [v for v in vids if v.get("id") not in banned]
+            if vids and not fresh:
+                print(f"footage: all {len(vids)} clips for {q!r} p{page} already "
+                      "used in recent videos; trying next page/query", flush=True)
                 continue
-    raise RuntimeError(f"no footage for {keyword!r} ({last_err})")
+            # Prefer higher-res, but shuffle a wider top set so the same
+            # few clips do not open every video.
+            fresh.sort(key=lambda v: (v.get("width") or 0) * (v.get("height") or 0),
+                       reverse=True)
+            top = fresh[:10]
+            random.shuffle(top)
+            for v in top + fresh[10:]:
+                files = [f for f in v.get("video_files", [])
+                         if f.get("width") and 540 <= f["width"] <= 1440
+                         and f.get("file_type") == "video/mp4"]
+                files.sort(key=lambda f: abs(f["width"] - 720))
+                if not files:
+                    continue
+                try:
+                    resp = requests.get(files[0]["link"], timeout=180)
+                    resp.raise_for_status()
+                    if len(resp.content) < 50000:
+                        continue
+                    pathlib.Path(out).write_bytes(resp.content)
+                    USED_FOOTAGE_IDS.add(v.get("id"))
+                    USED_FOOTAGE_ORDER.append(v.get("id"))
+                    if q != keyword:
+                        print(f"footage fallback: {keyword!r} -> {q!r} "
+                              f"(clip {v.get('id')})", flush=True)
+                    return out
+                except Exception as e:
+                    last_err = f"download failed for {q!r}: {e}"
+                    print("footage warning:", last_err, flush=True)
+                    continue
+    raise RuntimeError(f"no fresh footage for {keyword!r} ({last_err})")
 
 
 def grade_filter(niche=""):
@@ -1400,7 +1491,7 @@ def render_scene(i, scene, ending_question=""):
     for j, shot_seconds in enumerate(shots):
         clip, shot = W / f"c{i}_{j}.mp4", W / f"shot{i}_{j}.mp4"
         try:
-            pexels(scene["keyword"], str(clip), topic=scene.get("topic", ""))
+            pexels(scene["keyword"], str(clip), topic=scene.get("topic", ""), scene_index=i)
             render_shot(clip, shot, shot_seconds, zoom if j == 0 else 0.08,
                         topic=scene.get("topic", ""))
         except Exception as e:
@@ -1676,7 +1767,15 @@ def main():
     topic, source = pick_topic(history, past_results)
     print("Topic:", topic)
     recent_hooks = [r.get("hook", "") for r in past_results if r.get("upload")][-8:]
-    s = write_script(topic, source, recent_hooks=recent_hooks)
+    recent_titles = [r.get("title", "") for r in past_results if r.get("upload")][-8:]
+    PAST_FOOTAGE_IDS.update(recent_footage_ids(past_results))
+    PAST_SCENE1_IDS.update(recent_scene1_ids(past_results))
+    RECENT_KEYWORDS.extend(recent_keywords(past_results))
+    print(f"Footage guard: {len(PAST_FOOTAGE_IDS)} past clips and "
+          f"{len(PAST_SCENE1_IDS)} past openings banned from reuse", flush=True)
+    s = write_script(topic, source, recent_hooks=recent_hooks,
+                     recent_titles=recent_titles,
+                     recent_keywords=RECENT_KEYWORDS)
     print("Title:", s["title"])
     names = [render_scene(i, sc, sc["text"] if i == len(s["scenes"]) - 1 else "")
              for i, sc in enumerate(s["scenes"])]
@@ -1712,6 +1811,9 @@ def main():
         "title": s["title"],
         "hook": s["scenes"][0]["text"],
         "duration_s": round(video_dur, 1),
+        "footage_ids": list(USED_FOOTAGE_ORDER),
+        "scene1_footage_id": USED_FOOTAGE_ORDER[0] if USED_FOOTAGE_ORDER else None,
+        "keywords": [sc.get("keyword", "") for sc in s["scenes"]],
         "upload": UPLOAD,
         "platforms": {name: {"status": st, "detail": detail}
                       for name, (st, detail) in results.items()},
