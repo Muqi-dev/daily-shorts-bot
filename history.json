@@ -43,7 +43,8 @@
   "Brine pool",
   "Badain Jaran Desert",
   "Bioluminescence",
-  "Halo effect"
+  "Halo effect",
+  "Barnum effect"
  ],
  "results": [
   {
@@ -586,6 +587,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b31bfdf65381f754b78cdc9"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-29 07:34",
+   "topic": "Barnum effect",
+   "niche": "psychology",
+   "title": "The SCARIEST Fact About Fake Personali #PsychologyFacts",
+   "hook": "If your mind falls for fake quizzes.",
+   "duration_s": 43.2,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/9eSEnlIt2Aw"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1185914877519075"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18142637431659023"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b331c1beb7d1987e4d9cbe3"
     },
     "Telegram video": {
      "status": "OK",
