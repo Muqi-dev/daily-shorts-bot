@@ -44,7 +44,8 @@
   "Badain Jaran Desert",
   "Bioluminescence",
   "Halo effect",
-  "Barnum effect"
+  "Barnum effect",
+  "Inverse placebo effect"
  ],
  "results": [
   {
@@ -618,6 +619,37 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b331c1beb7d1987e4d9cbe3"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-29 22:35",
+   "topic": "Inverse placebo effect",
+   "niche": "psychology",
+   "title": "The SCARIEST Mind Trick Called Inverse #PsychologyFacts",
+   "hook": "Your brain ruins your own healing.",
+   "duration_s": 35.7,
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/Vw_kPaT2tfo"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "2288636355424850"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "17990666790137248"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b33ef4f131484acae14b1e5"
     },
     "Telegram video": {
      "status": "OK",
