@@ -85,6 +85,17 @@ targets raised so lengths stay niche-appropriate, the full comment
 question shown as an end-card for the last ~2s, and hook validation is
 strict: a warning hook never posts (identity fallback replaces it).
 
+v4.7 (2026-12-30, Muqeet: viewers show no interest): competitor viral
+formats that stock+voice can really make - identity (name letter, birth
+month/order, body sign), what-if-you body secrets, forbidden/dangerous
+places, unsolved named mystery, countdown with #1 withheld. Curiosity
+gate rejects boring/academic topics (personal stake, danger, identity or
+impossible-sounding fact required); psychology-effect cluster cut.
+Retention structure: 0-2s open loop answered only near the end, pattern
+interrupt / new question every scene, strangest fact teased mid-video and
+paid off before the ending twist + comment question + loop. Title is a
+curiosity gap (answer never in the title); description opens with the hook.
+
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
 import requests
@@ -94,12 +105,12 @@ from post_social import post_all, short_reason, make_hashtags
 # Weighted by recorded performance: mystery/space/ocean/psychology win,
 # tech/AI underperforms and was over-posted. (label, prompt niche, weight)
 NICHE_WEIGHTS = [
-    ("mystery", "Mystery and unsolved history", 4),
-    ("space", "Science and space", 3),
-    ("ocean", "Ocean and strange nature", 3),
-    ("psychology", "Psychology and the human mind", 2),
-    ("identity", "Psychology identity and personality habits", 3),
-    ("everyday", "Everyday mystery sounds places and body experiments", 2),
+    ("identity", "Identity formats: name first letter, birth month, birth order, favorite color, body sign, habits", 4),
+    ("mystery", "Forbidden and dangerous places and unsolved named mysteries nobody can explain", 4),
+    ("everyday", "What if you: body secrets, strange senses and everyday experiments on yourself", 3),
+    ("space", "Impossible space facts that could kill or trap you", 2),
+    ("ocean", "Deadliest ocean and strange nature places you must never enter", 2),
+    ("psychology", "Psychology and the human mind", 1),
     ("tech", "Technology and artificial intelligence", 1),
 ]
 NICHES = [n for _, n, _ in NICHE_WEIGHTS]
@@ -315,6 +326,39 @@ PHRASE_STOPWORDS = {"why", "what", "how", "when", "where", "who", "the", "and",
                     "thing", "people", "really", "actually"}
 
 
+CURIOSITY_SIGNALS = (
+    ("identity", ("your name", "birth month", "birth order", "first letter",
+                  "favorite color", "favourite colour", "personality", "habit",
+                  "introvert", "extrovert", "left-handed", "eye color")),
+    ("personal", ("your body", "your brain", "human body", "you sleep",
+                  "dream", "memory", "senses", "heartbeat", "blood", "faces",
+                  "perception", "illusion", "phenomenon")),
+    ("danger", ("forbidden", "not allowed", "deadly", "dangerous", "kill",
+                "death", "trap", "poison", "venom", "restricted", "illegal to",
+                "never enter", "no visitors", "off-limits")),
+    ("impossible", ("unsolved", "unexplained", "no one knows", "nobody knows",
+                    "never been", "impossible", "mystery", "disappeared",
+                    "vanished", "unknown", "strange", "secret", "hidden")),
+)
+BORING_ACADEMIC_WORDS = ("taxonomy", "classification of", "journal of",
+                         "introduction to", "history of the", "theory of",
+                         "in philosophy", "linguistics", "etymology",
+                         "bibliography", "proceedings")
+
+
+def curiosity_score(title, text=""):
+    """Competitor gate: a topic needs personal stake, danger, identity or
+    an impossible-sounding fact, else viewers feel no interest (v4.7)."""
+    hay = _norm(title) + " " + _norm((text or "")[:1500])
+    score = sum(2 for _, words in CURIOSITY_SIGNALS
+                if any(w in hay for w in words))
+    if re.search(r"\b\d[\d,]*\b", hay):
+        score += 1  # a hard number/statistic makes it concrete
+    if any(w in hay for w in BORING_ACADEMIC_WORDS):
+        score -= 3
+    return score
+
+
 def topic_guard_reason(title, text, phrase=""):
     """Returns a reject reason when an article is entertainment or off-niche /
     unrelated to the search phrase, else None. Checked on title + opening."""
@@ -333,6 +377,8 @@ def topic_guard_reason(title, text, phrase=""):
     for marker in ENTERTAINMENT_OPENING:
         if marker in opening:
             return f"entertainment work ('{marker}')"
+    if curiosity_score(title, text) < 2:
+        return "low curiosity: no personal stake, danger, identity or impossible fact"
     haystack = t + " " + _norm((text or "")[:1500])
     if any(w in haystack for w in NICHE_SIGNAL_WORDS):
         return None
@@ -474,11 +520,21 @@ def pick_topic(history, recent_results=()):
                        f'strange history. NEVER entertainment: no shows, films, musicals, books, '
                        f'NEVER a person biography or a named researcher. '
                        f'AVOID phone, deepfake and chatbot topics unless the niche is technology. '
-                       + ('Identity niche: phrases about personality by name, favorite color, '
-                          'habits, birth order or everyday behavior, named psychology effects. '
-                          if 'identity' in niche else '')
-                       + ('Everyday-secret niche: strange sounds, hidden places, body '
-                          'experiments with a statistic. ' if 'everyday' in niche.lower() else '')
+                       + ('Identity format: phrases a viewer checks against THEMSELVES - '
+                          'name first letter, birth month, birth order, favorite color, '
+                          'body sign, sleep position, habits. '
+                          if 'identity' in niche.lower() else '')
+                       + ('Forbidden format: places people are never allowed to enter, '
+                          'deadliest places, unsolved named mysteries. '
+                          if 'forbidden' in niche.lower() else '')
+                       + ('What-if-you format: body secrets and strange things that '
+                          'happen to YOUR body, senses, sleep or memory, with a statistic. '
+                          if 'what if you' in niche.lower() else '')
+                       + 'CURIOSITY GATE: every phrase must promise personal stake, '
+                         'danger, identity or an impossible-sounding fact. Boring or '
+                         'academic topics are rejected. '
+                       + 'Prefer a COUNTDOWN-able or identity-checkable angle when the '
+                         'niche allows it (viewer waits for their own case / number one). '
                        + 'Prefer ONE named mystery/effect a viewer can remember. '
                        + 'songs, albums, bands, fictional characters or celebrities. '
                        f'These are search phrases, NOT exact article titles. '
@@ -893,7 +949,7 @@ def normalize_title(title, topic=""):
     return (t[:55 - len(suffix)].rstrip(" -") + suffix)[:55].strip()
 
 
-def build_description(summary, topic, ending=""):
+def build_description(summary, topic, ending="", hook=""):
     """Competitor description: 1-line summary + comment question +
     subscribe line + ~12 hashtags + keyword comma-line + AI disclosure."""
     niche = classify_niche(topic)
@@ -908,8 +964,9 @@ def build_description(summary, topic, ending=""):
     keywords = ", ".join(dict.fromkeys(
         [topic.lower(), f"{tag_key} facts", "shocking facts",
          "facts you didn't know", f"{tag_key} shorts", "viral shorts"]))
-    first = re.split(r"(?<=[.!?])\s+", str(summary or "").strip())[0] \
-        or f"A quick look at {topic}."
+    first = (str(hook or "").strip()
+             or re.split(r"(?<=[.!?])\s+", str(summary or "").strip())[0]
+             or f"A quick look at {topic}.")
     return (f"{first}\n\n{question} Comment below! \U0001F447\n"
             f"Subscribe for a new fact every day.\n\n"
             f"{' '.join(tags)}\n{keywords}\n\n"
@@ -923,7 +980,7 @@ def _script_once(title, source, feedback="", recent_hooks=(), recent_titles=(), 
     banned_titles = "; ".join(list(recent_titles)[-8:]) or "none"
     banned_kws = "; ".join(list(dict.fromkeys(recent_keywords))[-24:]) or "none"
     middle_words = "16 to 19" if psych else "13 to 16"
-    list_variant = psych and random.random() < 0.34
+    list_variant = random.random() < (0.5 if psych else 0.35)
     s = gemini(f"""You write narration for YouTube Shorts and Reels that everyday people in the US enjoy.
 RULES:
 - Use ONLY facts found in SOURCE. Never add dates, numbers or claims that are not in SOURCE.
@@ -941,11 +998,22 @@ RULES:
   shows, movies, songs, celebrities or entertainment. Voice starts frame 1.
 - Scene 2 (max 7 words): the twist, like "And you can't tell." Together scenes 1-2 give
   a clear payoff promise inside the first 5 seconds.
-{"- NUMBERED LIST VARIANT: middle scenes are 7 to 9 numbered facts, Number one, Number two and so on, one fact per scene." if list_variant else "- Middle scenes: the story or facts, one simple idea per scene, fastest payoff first."}
+{"- COUNTDOWN VARIANT: count DOWN (Number five... Number one), one fact per scene, and WITHHOLD number one until the scene before the ending; tease it early ('number one is the strangest')." if list_variant else "- Middle scenes: the story or facts, one simple idea per scene, fastest payoff first."}
 - ONE named mystery or effect for the whole video, named early. Add ONE hard
   statistic from SOURCE when it has one. Re-hook midway ("But it gets worse").
-- Retention: every scene must raise a new question the next scene answers;
-  never repeat a fact, phrase or visual idea. Strongest fact first.
+- RETENTION STRUCTURE (competitor viral format, strict):
+  * Scenes 1-2 = OPEN LOOP: promise a shocking answer, do NOT give it yet.
+    The viewer must stay to the end to get it.
+  * Every middle scene: pattern interrupt or a NEW question every 3-5
+    seconds ("But wait...", "Here's the strange part...", "So why...?").
+    No filler scene; every line opens the next question.
+  * Tease the STRANGEST fact in the middle ("the last one is the weirdest")
+    and pay it off in the scene right before the ending.
+  * If the topic fits a countdown, count down and withhold number one
+    until near the end. If it fits identity, make the viewer check
+    themselves ("If your name starts with...", birth month, body sign).
+  * Ending = twist first, then the comment question, looping to scene 1.
+  Never repeat a fact, phrase or visual idea.
 - Last scene: ONE identity comment question that also LOOPS back to scene 1,
   like "How accurate was this for you?" or "Which fact surprised you most?"
   This question stays ON SCREEN for the last seconds, so keep it short.
@@ -957,9 +1025,12 @@ RULES:
   {middle_words} words (two short sentences) or the total will be too short.
   The voice is fast, so do not write short middle scenes.
   A script under {lo} words will be rejected and sent back.
-- Title: max 55 chars, competitor pattern: a CAPS fear word ("The SCARIEST
-  Fact About SPACE"), a number ("7 Dark Psychology Facts"), or a Why / He /
-  Can You / This opener with the named subject, plus ONE emoji.
+- Title: max 55 chars, CURIOSITY GAP - the title must make the viewer
+  NEED the answer and must NEVER give the answer away (no "because...").
+  Competitor pattern: CAPS danger word ("The SCARIEST Fact About SPACE"),
+  a number with #1 withheld ("5 Forbidden Places, #1 Is Deadliest"), or
+  identity ("Your Birth Month Reveals This"), plus ONE emoji.
+- Description first sentence: repeat the hook promise, not a summary.
 NO-REPEAT RULES (recent videos already used these - viewers saw them):
 - Banned hooks, write a clearly different one: {banned_hooks}
 - Banned titles, do not reuse their wording or pattern: {banned_titles}
@@ -1010,12 +1081,55 @@ SOURCE:
     s["scenes"] = scenes
     s["title"] = normalize_title(s.get("title") or title, topic=title)
     s["description"] = build_description(s.get("description"), title,
-                                         s["scenes"][-1]["text"])
+                                         s["scenes"][-1]["text"],
+                                         hook=s["scenes"][0]["text"])
     tags = s.get("tags")
     # One niche tag -> caption carries 4 hashtags total (#Shorts #Facts
     # #DidYouKnow + niche), competitor style.
     s["tags"] = [classify_niche(title)]
     return s
+
+
+PATTERN_INTERRUPTS = ("but wait", "here's the strange part", "here is the strange part",
+                      "but it gets worse", "it gets stranger", "here's the twist",
+                      "here is the twist", "and that's not all", "that is not all",
+                      "the weird part", "number one", "number 1")
+
+
+def retention_problems(scenes):
+    """v4.7 retention: open loop up front, a pattern interrupt / new
+    question in the middle, payoff before the ending twist. Filler
+    scripts (flat fact list) are sent back for rewrite."""
+    problems = []
+    if len(scenes) < 5:
+        return problems
+    texts = [str(sc.get("text", "")).lower() for sc in scenes]
+    middle = " ".join(texts[2:-1])
+    if not any(p in middle for p in PATTERN_INTERRUPTS) and "?" not in middle:
+        problems.append("no pattern interrupt in the middle: add 'But wait' / "
+                        "'Here's the strange part' or a new question every "
+                        "3-5 seconds so viewers cannot leave")
+    # Open loop: scene 1-2 must withhold the answer (promise, not payoff)
+    opener = " ".join(texts[:2])
+    if not any(w in opener for w in ("you", "your", "imagine", "never",
+                                     "could", "wait", "secret", "nobody")):
+        problems.append("opening gives no open loop: promise an answer that "
+                        "only lands near the end")
+    return problems
+
+
+def title_gap_problem(title, topic=""):
+    """Title must be a curiosity gap: CAPS danger/number/identity, and it
+    must not give the answer away (no 'because' explanation in title)."""
+    t = str(title or "")
+    if "because" in t.lower():
+        return "title explains the answer; keep the curiosity gap open"
+    if not (re.search(r"\b\d+\b", t)
+            or any(w.upper() in t for w in TITLE_FEAR_WORDS)
+            or any(w in t.lower() for w in ("your", "you", "never", "why",
+                                            "what if", "forbidden"))):
+        return "title has no curiosity gap (number, CAPS danger word, or your/you/never/why)"
+    return None
 
 
 def _script_problems(s, title, recent_hooks=(), recent_titles=(), recent_keywords=()):
@@ -1039,6 +1153,10 @@ def _script_problems(s, title, recent_hooks=(), recent_titles=(), recent_keyword
     loop_reason = validate_loop_ending(s["scenes"])
     if loop_reason:
         problems.append(f"ending rejected: {loop_reason}")
+    problems += retention_problems(s["scenes"])
+    gap = title_gap_problem(s.get("title", ""), title)
+    if gap:
+        problems.append(gap)
     words = script_word_count(s["scenes"])
     lo, hi, _ = script_target(title)
     if words < lo - 5:
