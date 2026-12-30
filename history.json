@@ -45,7 +45,8 @@
   "Bioluminescence",
   "Halo effect",
   "Barnum effect",
-  "Inverse placebo effect"
+  "Inverse placebo effect",
+  "Microphone"
  ],
  "results": [
   {
@@ -650,6 +651,62 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b33ef4f131484acae14b1e5"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-30 06:40",
+   "topic": "Microphone",
+   "niche": "tech",
+   "title": "The WEIRDEST SECRET Behind Your Microphone \ud83c\udf99 #TechFacts",
+   "hook": "Your brain never saw this coming",
+   "duration_s": 28.1,
+   "footage_ids": [
+    8039633,
+    8042694,
+    5274254,
+    8879947,
+    6153727,
+    7688618,
+    6953029,
+    4882750,
+    10653794,
+    8382685,
+    9419261,
+    12330879,
+    8114943
+   ],
+   "scene1_footage_id": 8039633,
+   "keywords": [
+    "closeup vintage silver microphone mesh",
+    "person typing computer",
+    "robot hand laboratory",
+    "person speaking microphone closeup",
+    "two children holding tin can telephone",
+    "vintage edison carbon microphone device",
+    "closeup modern studio recording microphone"
+   ],
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/ejoOa705a0o"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1696250112180727"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18125060219517393"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b3460fd83506ddadd075d89"
     },
     "Telegram video": {
      "status": "OK",
