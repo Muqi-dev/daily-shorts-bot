@@ -46,7 +46,8 @@
   "Halo effect",
   "Barnum effect",
   "Inverse placebo effect",
-  "Microphone"
+  "Microphone",
+  "Impostor syndrome"
  ],
  "results": [
   {
@@ -707,6 +708,71 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b3460fd83506ddadd075d89"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-30 22:32",
+   "topic": "Impostor syndrome",
+   "niche": "psychology",
+   "title": "The DANGEROUS Impostor Syndrome \ud83e\udde0 #PsychologyFacts",
+   "hook": "Your mind hides a dark fear.",
+   "duration_s": 40.6,
+   "footage_ids": [
+    8458671,
+    7350232,
+    9588766,
+    5891050,
+    7306219,
+    5473803,
+    8554251,
+    6974134,
+    6974138,
+    10117927,
+    36415776,
+    6658334,
+    9902186,
+    9305512,
+    7872723,
+    5199733,
+    4100467,
+    8034787,
+    9710964
+   ],
+   "scene1_footage_id": 8458671,
+   "keywords": [
+    "closeup worried person sweating",
+    "closeup sad person staring",
+    "person looking in mirror",
+    "person staring at computer",
+    "person hiding behind hands",
+    "person holding winning card",
+    "person rubbing tired eyes",
+    "person writing notes quickly",
+    "person sitting alone looking",
+    "person looking at camera"
+   ],
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/4rIZnEfMwls"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "2704701626637686"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18138900478699174"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b3540416fcef7f14c15d362"
     },
     "Telegram video": {
      "status": "OK",
