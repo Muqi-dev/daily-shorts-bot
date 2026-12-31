@@ -96,6 +96,16 @@ interrupt / new question every scene, strangest fact teased mid-video and
 paid off before the ending twist + comment question + loop. Title is a
 curiosity gap (answer never in the title); description opens with the hook.
 
+v4.8 (2026-12-31, Muqeet: views still low, grow likes/subscribes): every
+video ends with an identity comment question + spoken/on-screen
+"Like + Subscribe for tomorrow's mystery" CTA (countdown videos get one
+mid reminder before #1, no spam); niche series name + tomorrow tease in
+the description so viewers return daily; real search phrases (scary
+facts, psychology facts, forbidden places...) in description keyword
+line and YouTube tags; duplicate footage keywords from sanitizer
+fallbacks deduped (clock-gears x4 in the 2026-12-31 video); body topics
+(Valsalva, epigenetic clock) classify everyday, not mystery.
+
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
 import requests
@@ -852,7 +862,7 @@ def validate_loop_ending(scenes):
     if not scenes:
         return "no scenes"
     last = scenes[-1]["text"].strip()
-    if not last.endswith("?"):
+    if "?" not in last:
         return "last scene is not a question"
     identity_ask = any(p in last.lower() for p in
                        ("how accurate was this", "comment your",
@@ -949,6 +959,43 @@ def normalize_title(title, topic=""):
     return (t[:55 - len(suffix)].rstrip(" -") + suffix)[:55].strip()
 
 
+SERIES_NAMES = {
+    "identity": "Know Yourself", "psychology": "Dark Mind Facts",
+    "mystery": "Forbidden & Unsolved", "everyday": "What If You",
+    "space": "Scariest Space Facts", "ocean": "Deep Ocean Secrets",
+    "nature": "Wild Earth Secrets", "tech": "Your Phone Is Watching",
+    "history": "Dark History Files",
+}
+# Real phrases people type into Shorts/TikTok search, per niche (v4.8 SEO).
+SEARCH_PHRASES = {
+    "identity": ["personality test", "psychology facts", "what your birth month says"],
+    "psychology": ["psychology facts", "dark psychology", "brain facts"],
+    "mystery": ["scary facts", "forbidden places", "unsolved mysteries"],
+    "everyday": ["body facts", "what if", "facts about your body"],
+    "space": ["space facts", "scary space facts", "universe facts"],
+    "ocean": ["ocean mystery", "deep sea facts", "scary ocean facts"],
+    "nature": ["nature facts", "earth facts", "strange places on earth"],
+    "tech": ["tech facts", "phone facts", "ai facts"],
+    "history": ["dark history", "history facts", "unsolved history"],
+}
+END_CTA = "Like and subscribe for tomorrow's mystery."
+END_CARD_CTA = "LIKE + SUBSCRIBE FOR TOMORROW'S MYSTERY"
+
+
+def series_name(topic):
+    niche = classify_niche(topic)
+    if niche == "ocean" and _is_land_nature(topic):
+        niche = "nature"
+    return SERIES_NAMES.get(niche, "Daily Mystery")
+
+
+def search_phrases(topic):
+    niche = classify_niche(topic)
+    if niche == "ocean" and _is_land_nature(topic):
+        niche = "nature"
+    return SEARCH_PHRASES.get(niche, ["scary facts", "shocking facts"])
+
+
 def build_description(summary, topic, ending="", hook=""):
     """Competitor description: 1-line summary + comment question +
     subscribe line + ~12 hashtags + keyword comma-line + AI disclosure."""
@@ -962,15 +1009,58 @@ def build_description(summary, topic, ending="", hook=""):
     question = ending.strip() if ending.strip().endswith("?") else \
         "Which fact surprised you most?"
     keywords = ", ".join(dict.fromkeys(
-        [topic.lower(), f"{tag_key} facts", "shocking facts",
-         "facts you didn't know", f"{tag_key} shorts", "viral shorts"]))
+        [topic.lower()] + search_phrases(topic) +
+        ["shocking facts", "facts you didn't know", "viral shorts"]))
     first = (str(hook or "").strip()
              or re.split(r"(?<=[.!?])\s+", str(summary or "").strip())[0]
              or f"A quick look at {topic}.")
     return (f"{first}\n\n{question} Comment below! \U0001F447\n"
-            f"Subscribe for a new fact every day.\n\n"
+            f"Like + Subscribe for tomorrow's mystery.\n"
+            f"Series: {series_name(topic)} - a new episode every day. "
+            f"Tomorrow: another one you will not believe.\n\n"
             f"{' '.join(tags)}\n{keywords}\n\n"
             "Made with AI voice and stock footage.")
+
+
+KEYWORD_VARIANTS = ("slow motion", "dramatic light", "golden hour",
+                    "night scene", "close detail", "moving crowd",
+                    "rainy street", "sunset glow")
+
+
+def dedupe_keywords(scenes, topic=""):
+    """Sanitizer fallbacks can hand several scenes the same keyword
+    (clock gears x4, 2026-12-31); make every scene keyword unique so
+    visuals never repeat inside one video."""
+    seen = set()
+    for i, sc in enumerate(scenes):
+        kw = str(sc.get("keyword", "")).strip()
+        if _norm(kw) in seen:
+            for v in KEYWORD_VARIANTS:
+                cand = f"{kw} {v}"
+                if _norm(cand) not in seen:
+                    kw = cand
+                    break
+            else:
+                kw = f"{kw} scene {i + 1}"
+            sc["keyword"] = kw
+        seen.add(_norm(sc.get("keyword", "")))
+    return scenes
+
+
+def apply_cta(scenes):
+    """v4.8 like/subscribe: spoken CTA after the identity question, plus
+    ONE mid reminder in countdown videos before #1. No spam elsewhere."""
+    if not scenes:
+        return scenes
+    texts = " ".join(sc["text"].lower() for sc in scenes)
+    if ("number one" in texts or "number 1" in texts) and len(scenes) >= 5 \
+            and "subscribe" not in texts:
+        mid = scenes[len(scenes) // 2]
+        mid["text"] = mid["text"].rstrip() + " Subscribe so you don't miss number one."
+    last = scenes[-1]
+    if "subscribe" not in last["text"].lower():
+        last["text"] = last["text"].rstrip() + " " + END_CTA
+    return scenes
 
 
 def _script_once(title, source, feedback="", recent_hooks=(), recent_titles=(), recent_keywords=()):
@@ -1018,7 +1108,9 @@ RULES:
   like "How accurate was this for you?" or "Which fact surprised you most?"
   This question stays ON SCREEN for the last seconds, so keep it short.
   reusing a hook key word when you can. Never generic "What do you think?"
-  No outro, no goodbye.
+  The question must make the viewer answer about THEMSELVES (comment your
+  month/letter, how accurate was this for you, which one are you).
+  No outro, no goodbye - the subscribe line is added after your script.
 {'- PSYCHOLOGY RULE: name the effect clearly (its real name from SOURCE, like Zeigarnik Effect or spotlight effect) and give ONE everyday example a viewer lives daily (like forgetting why you walked into a room).' if psych else ''}
 - {lo} to {hi} words total, {scene_range} scenes. This is strict: count the words.
   Scene 1 is 4-8 words and scene 2 max 7, so every middle scene MUST be
@@ -1078,6 +1170,7 @@ SOURCE:
         sc["text"] = str(sc["text"]).strip()
         sc["keyword"] = sanitize_keyword(sc.get("keyword"), i, topic=title, scene_text=sc["text"])
         sc["topic"] = title
+    dedupe_keywords(scenes, title)
     s["scenes"] = scenes
     s["title"] = normalize_title(s.get("title") or title, topic=title)
     s["description"] = build_description(s.get("description"), title,
@@ -1086,7 +1179,9 @@ SOURCE:
     tags = s.get("tags")
     # One niche tag -> caption carries 4 hashtags total (#Shorts #Facts
     # #DidYouKnow + niche), competitor style.
-    s["tags"] = [classify_niche(title)]
+    s["tags"] = list(dict.fromkeys(
+        [classify_niche(title)] + search_phrases(title) +
+        [title.lower(), series_name(title).lower()]))[:10]
     return s
 
 
@@ -1153,6 +1248,15 @@ def _script_problems(s, title, recent_hooks=(), recent_titles=(), recent_keyword
     loop_reason = validate_loop_ending(s["scenes"])
     if loop_reason:
         problems.append(f"ending rejected: {loop_reason}")
+    last_low = s["scenes"][-1]["text"].lower()
+    if not any(p in last_low for p in ("how accurate", "comment your",
+               "which one are you", "which fact surprised you",
+               "which one surprised you", "does this sound like you",
+               "is this you", "what is your", "tell me your",
+               "which month", "your letter", "sound like you")):
+        problems.append("ending must be an IDENTITY comment question about "
+                        "the viewer (how accurate was this for you / "
+                        "comment your month / which one are you)")
     problems += retention_problems(s["scenes"])
     gap = title_gap_problem(s.get("title", ""), title)
     if gap:
@@ -1251,6 +1355,7 @@ def write_script(title, source, recent_hooks=(), recent_titles=(), recent_keywor
         s["scenes"][-1] = {"text": "How accurate was this for you?",
                            "keyword": s["scenes"][-1]["keyword"]}
         print("ending fix: replaced non-looping ending with a loop question", flush=True)
+    apply_cta(s["scenes"])
     print(f"Script: {script_word_count(s['scenes'])} words, {len(s['scenes'])} scenes, "
           f"hook={s['scenes'][0]['text']!r}", flush=True)
     return s
@@ -1276,6 +1381,12 @@ NICHE_KEYWORDS = {
              "switch", "technology", "online", "deepfake", "audio", "voice",
              "speech", "sound", "microphone", "headphones", "cloning"),
     "history": ("history", "ancient", "war", "king", "century", "empire", "dead man's"),
+    # Body/everyday: Valsalva + epigenetic clock landed in mystery with
+    # map/clock footage (2026-12-31); body topics are their own niche.
+    "everyday": ("body", "ears", "ear", "nose", "breathing", "maneuver",
+                 "heartbeat", "hiccup", "yawn", "sneeze", "goosebumps",
+                 "dna", "aging", "genes", "blood pressure", "sleep",
+                 "epigenetic", "telomere", "valsalva"),
 }
 
 
@@ -1414,6 +1525,7 @@ def build_ass(text, boundaries, scene_duration, ending_question=""):
     if ending_question and ending_question.strip().endswith("?"):
         q = ending_question.strip().upper()
         wrapped = "\\N".join(safe(l) for l in textwrap.wrap(q, 22))
+        wrapped += "\\N{\\fs38\\1c&HFFFFFF&}" + END_CARD_CTA + "{\\r}"
         card_start = max(0.0, scene_duration - 2.0)
         events.append(
             f"Dialogue: 1,{ts(card_start)},{ts(scene_duration)},EndCard,,0,0,0,,"
@@ -1653,7 +1765,7 @@ def render_scene(i, scene, ending_question=""):
                    f"borderw=5:bordercolor=black:shadowcolor=black@0.6:shadowx=3:shadowy=3:"
                    f"x=(w-text_w)/2:y={y0 + j * lh}")
         if ending_question and ending_question.strip().endswith("?"):
-            qlines = textwrap.wrap(ending_question.strip().upper(), 20)
+            qlines = textwrap.wrap(ending_question.strip().upper(), 20) + [END_CARD_CTA]
             for j, line in enumerate(qlines):
                 qf = W / f"end{i}_{j}.txt"
                 qf.write_text(line)
@@ -1895,7 +2007,8 @@ def main():
                      recent_titles=recent_titles,
                      recent_keywords=RECENT_KEYWORDS)
     print("Title:", s["title"])
-    names = [render_scene(i, sc, sc["text"] if i == len(s["scenes"]) - 1 else "")
+    _last_q = s["scenes"][-1]["text"].split("?")[0] + "?"
+    names = [render_scene(i, sc, _last_q if i == len(s["scenes"]) - 1 else "")
              for i, sc in enumerate(s["scenes"])]
     (W / "list.txt").write_text("".join(f"file '{n}'\n" for n in names))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(W / "list.txt"),
