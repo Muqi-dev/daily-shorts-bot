@@ -48,7 +48,8 @@
   "Inverse placebo effect",
   "Microphone",
   "Impostor syndrome",
-  "Valsalva maneuver"
+  "Valsalva maneuver",
+  "Epigenetic clock"
  ],
  "results": [
   {
@@ -832,6 +833,64 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b35b1895871fb99d59cb375"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-31 22:35",
+   "topic": "Epigenetic clock",
+   "niche": "mystery",
+   "title": "Your DNA Holds A Deadly Aging Timer \u23f1\ufe0f #MysteryFacts",
+   "hook": "This could destroy your sleep tonight",
+   "duration_s": 31.0,
+   "footage_ids": [
+    8322160,
+    8322282,
+    8322163,
+    6266437,
+    8128422,
+    5722112,
+    5752049,
+    8321905,
+    8322202,
+    8321923,
+    8322010,
+    8322281,
+    8322006,
+    7597960,
+    8802295
+   ],
+   "scene1_footage_id": 8322160,
+   "keywords": [
+    "clock gears closeup",
+    "clock gears closeup",
+    "closeup hands typing computer keyboard",
+    "scientist looking through microscope lens",
+    "clock gears closeup",
+    "clock gears closeup",
+    "person looking closely bathroom mirror"
+   ],
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/EE4XkfzXar8"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1929859765114824"
+    },
+    "Instagram": {
+     "status": "FAILED",
+     "detail": "Request processing failed"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b369245897ea29066304d0e"
     },
     "Telegram video": {
      "status": "OK",
