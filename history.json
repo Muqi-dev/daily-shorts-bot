@@ -47,7 +47,8 @@
   "Barnum effect",
   "Inverse placebo effect",
   "Microphone",
-  "Impostor syndrome"
+  "Impostor syndrome",
+  "Valsalva maneuver"
  ],
  "results": [
   {
@@ -773,6 +774,64 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b3540416fcef7f14c15d362"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2026-12-31 06:36",
+   "topic": "Valsalva maneuver",
+   "niche": "mystery",
+   "title": "Your Ears Pop Using This SECRET Trick \ud83e\udd3f #MysteryFacts",
+   "hook": "If you hear this, stop",
+   "duration_s": 31.8,
+   "footage_ids": [
+    7431687,
+    7432024,
+    40462802,
+    38112672,
+    34738192,
+    39568409,
+    29191512,
+    4762777,
+    6328624,
+    34047591,
+    34722099,
+    7010549,
+    8828911,
+    31845197
+   ],
+   "scene1_footage_id": 7431687,
+   "keywords": [
+    "closeup hands holding old map",
+    "island ocean waves crashing",
+    "explorer ship ocean storm",
+    "person exploring ancient ruins",
+    "man exploring cave torch",
+    "dramatic waves crashing rocks",
+    "hands holding old map",
+    "island ocean waves crashing"
+   ],
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/U1ZWm7r9GX8"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1862146738375543"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18121414310212530"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b35b1895871fb99d59cb375"
     },
     "Telegram video": {
      "status": "OK",
