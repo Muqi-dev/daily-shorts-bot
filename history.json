@@ -50,7 +50,8 @@
   "Impostor syndrome",
   "Valsalva maneuver",
   "Epigenetic clock",
-  "Outer space"
+  "Outer space",
+  "Hypnagogia"
  ],
  "results": [
   {
@@ -950,6 +951,63 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b3705391ce30ac4b7c92c58"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2027-01-01 22:30",
+   "topic": "Hypnagogia",
+   "niche": "psychology",
+   "title": "Your Brain Sees This Falling Trap \ud83c\udf00 #MysteryFacts",
+   "hook": "Your brain sees wild sights right before sleep.",
+   "duration_s": 29.5,
+   "footage_ids": [
+    7299471,
+    36171729,
+    7976077,
+    41117568,
+    34771072,
+    34124550,
+    6654154,
+    7593914,
+    4762373,
+    37003841,
+    34722098,
+    34677047,
+    6186809,
+    7698438
+   ],
+   "scene1_footage_id": 7299471,
+   "keywords": [
+    "closeup person eyes blinking",
+    "island ocean waves crashing",
+    "closeup hands typing computer keyboard",
+    "person looking closely bathroom mirror",
+    "man exploring cave torch",
+    "closeup ocean waves crashing rocks",
+    "person writing notes quickly"
+   ],
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/gkWCRNNbKSA"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1050177294825495"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18142842022660462"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b37e2964ded4d9c910f5705"
     },
     "Telegram video": {
      "status": "OK",
