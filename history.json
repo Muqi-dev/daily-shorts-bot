@@ -49,7 +49,8 @@
   "Microphone",
   "Impostor syndrome",
   "Valsalva maneuver",
-  "Epigenetic clock"
+  "Epigenetic clock",
+  "Outer space"
  ],
  "results": [
   {
@@ -891,6 +892,64 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b369245897ea29066304d0e"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2027-01-01 06:45",
+   "topic": "Outer space",
+   "niche": "space",
+   "title": "The FREEZING Temperature Of SPACE \ud83e\uddca #SpaceFacts",
+   "hook": "Imagine this freezing space vacuum could hurt you.",
+   "duration_s": 26.1,
+   "footage_ids": [
+    39428970,
+    36963635,
+    37723924,
+    7170787,
+    41660901,
+    40265344,
+    40197917,
+    20349219,
+    36964618,
+    38957094,
+    39056665,
+    39272652,
+    6650594,
+    6624853
+   ],
+   "scene1_footage_id": 39428970,
+   "keywords": [
+    "closeup earth from space stars",
+    "closeup astronaut helmet reflection",
+    "earth from space stars",
+    "earth from space stars slow motion",
+    "earth from space stars dramatic light",
+    "earth from space stars golden hour",
+    "earth from space stars night scene",
+    "closeup planet earth rotating"
+   ],
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/IDi2r4rt_MY"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "2212171889419764"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18130140895905467"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b3705391ce30ac4b7c92c58"
     },
     "Telegram video": {
      "status": "OK",
