@@ -73,29 +73,35 @@ def make_hashtags(tags):
     return " ".join(dict.fromkeys(base + [h for h in extra if len(h) > 2]))
 
 
-def post_facebook(path, caption):
+def post_facebook(path, caption, state=None):
+    state = state if state is not None else {}
     page, tok = os.environ["META_PAGE_ID"], os.environ["META_PAGE_TOKEN"]
     r = chk(requests.post(f"{G}/{page}/video_reels", data={"upload_phase": "start", "access_token": tok}, timeout=60))
     j = r.json()
     vid, up = j["video_id"], j["upload_url"]
+    state.update(video_id=vid, phase="uploading")
     print(f"Facebook: upload session started, video_id={vid}")
     size = os.path.getsize(path)
     with open(path, "rb") as f:
         chk(requests.post(up, headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(size)}, data=f, timeout=600))
+    state["phase"] = "finish_sent"  # after this a retry could duplicate
     chk(requests.post(f"{G}/{page}/video_reels", timeout=120, data={
         "upload_phase": "finish", "video_id": vid, "video_state": "PUBLISHED",
         "description": caption, "access_token": tok}))
+    state["phase"] = "published"
     print(f"Facebook: published, video_id={vid}")
     return vid
 
 
-def post_instagram(path, caption):
+def post_instagram(path, caption, state=None):
+    state = state if state is not None else {}
     ig, tok = os.environ["IG_USER_ID"], os.environ["META_PAGE_TOKEN"]
     r = chk(requests.post(f"{G}/{ig}/media", timeout=60, data={
         "media_type": "REELS", "upload_type": "resumable", "caption": caption[:2200],
         "share_to_feed": "true", "access_token": tok}))
     j = r.json()
     cid, up = j["id"], j["uri"]
+    state.update(container_id=cid, phase="uploading")
     print(f"Instagram: upload container created, id={cid}")
     size = os.path.getsize(path)
     with open(path, "rb") as f:
@@ -110,9 +116,48 @@ def post_instagram(path, caption):
         time.sleep(10)
     else:
         raise RuntimeError("Instagram processing timeout")
+    state["phase"] = "publish_sent"  # after this a retry could duplicate
     r = chk(requests.post(f"{G}/{ig}/media_publish", data={"creation_id": cid, "access_token": tok}, timeout=60))
+    state["phase"] = "published"
     return r.json().get("id")
 
+
+TRANSIENT_HINTS = ("timeout", "timed out", "connection", "temporarily",
+                   "processing failed", "request processing failed",
+                   "rate limit", "too many", "http 5", "code=1 ",
+                   "code=2 ", "unknown error", "service unavailable")
+
+
+def is_transient(error):
+    text = str(error).lower()
+    return any(h in text for h in TRANSIENT_HINTS)
+
+
+def post_with_retry(name, fn, path, caption, attempts=3):
+    """Up to 2 retries on transient Meta failures (v4.9 audit: one
+    Instagram failure used to lose the platform for that video).
+    Duplicate guard: once the publish/finish call has been sent, a
+    failure is ambiguous, so we never retry past that point."""
+    last = None
+    for attempt in range(1, attempts + 1):
+        state = {}
+        try:
+            return fn(path, caption, state)
+        except Exception as e:
+            last = e
+            if state.get("phase") in ("finish_sent", "publish_sent"):
+                print(f"{name}: publish call sent but result unknown ({e}); "
+                      "NOT retrying (duplicate guard) - check the account",
+                      flush=True)
+                raise
+            if attempt < attempts and is_transient(e):
+                wait = 20 * attempt
+                print(f"{name}: transient failure ({e}); retry "
+                      f"{attempt}/{attempts - 1} in {wait}s", flush=True)
+                time.sleep(wait)
+                continue
+            raise
+    raise last
 
 def send_telegram(path, caption):
     tok, chat = os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"]
@@ -250,8 +295,10 @@ def post_all(path, title, desc, tags, results=None):
     preflight_meta()
     caption = f"{title}\n\n{desc}\n\n{make_hashtags(tags)}"
     jobs = (
-        ("Facebook", post_facebook, ["META_PAGE_ID", "META_PAGE_TOKEN"]),
-        ("Instagram", post_instagram, ["IG_USER_ID", "META_PAGE_TOKEN"]),
+        ("Facebook", lambda p, c: post_with_retry("Facebook", post_facebook, p, c),
+         ["META_PAGE_ID", "META_PAGE_TOKEN"]),
+        ("Instagram", lambda p, c: post_with_retry("Instagram", post_instagram, p, c),
+         ["IG_USER_ID", "META_PAGE_TOKEN"]),
         ("TikTok", post_tiktok_buffer, ["BUFFER_API_KEY"]),
         ("Telegram video", send_telegram, ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]),
     )

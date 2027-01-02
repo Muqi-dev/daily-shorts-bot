@@ -106,6 +106,15 @@ line and YouTube tags; duplicate footage keywords from sanitizer
 fallbacks deduped (clock-gears x4 in the 2026-12-31 video); body topics
 (Valsalva, epigenetic clock) classify everyday, not mystery.
 
+v4.9 (2027-01-02, Muqeet: fix everything from the code audit): topic-
+specific fallback hooks (generic ready-made hooks banned), curated 100+
+topic bank (identity/forbidden/what-if/body/space/ocean) with Wikipedia
+as fact source only, titles never cut mid-word + hashtag matches niche,
+auto cover/thumbnail, generated SFX (bass hit/whoosh/riser), shots max
+2s, scene-1 brightness check, views data loop feeding niche weights,
+Facebook/Instagram retry with duplicate guard, mid-video CTA in every
+format. Every new step is fail-safe: it can never block the post.
+
 Change the SETTINGS block below to change niche, voice or music level."""
 import os, json, re, math, random, subprocess, asyncio, textwrap, pathlib, time, glob, shutil
 import requests
@@ -126,14 +135,36 @@ NICHE_WEIGHTS = [
 NICHES = [n for _, n, _ in NICHE_WEIGHTS]
 
 
+def niche_view_boost(recent_results=()):
+    """Views data loop (v4.9): average stored views per niche; the best
+    niche (with at least 3 measured videos) gets a weight boost so the
+    system learns what viewers actually watch. No data = no boost."""
+    totals, counts = {}, {}
+    for r in (recent_results or []):
+        if isinstance(r, dict) and r.get("upload") and isinstance(r.get("views"), (int, float)):
+            n = str(r.get("niche", ""))
+            totals[n] = totals.get(n, 0) + r["views"]
+            counts[n] = counts.get(n, 0) + 1
+    avgs = {n: totals[n] / counts[n] for n in totals if counts[n] >= 3}
+    if not avgs:
+        return {}
+    best = max(avgs, key=avgs.get)
+    return {best: 1.6} if avgs[best] > 0 else {}
+
+
 def choose_niche(recent_results=()):
     """Weighted niche pick that never repeats the niche of the last 2
-    uploaded videos, so the feed never looks like one topic on loop."""
+    uploaded videos (so one niche never runs more than twice in a row and
+    the feed never looks like one topic on loop), boosted toward the
+    niche whose stored views are actually winning."""
     recent = [str(r.get("niche", "")) for r in (recent_results or [])
               if isinstance(r, dict) and r.get("upload")][-2:]
-    pool = [(n, w) for label, n, w in NICHE_WEIGHTS if label not in recent] \
-        or [(n, w) for _, n, w in NICHE_WEIGHTS]
-    return random.choices([n for n, _ in pool], weights=[w for _, w in pool])[0]
+    boost = niche_view_boost(recent_results)
+    pool = [(label, n, w * boost.get(label, 1.0))
+            for label, n, w in NICHE_WEIGHTS if label not in recent] \
+        or [(label, n, w) for label, n, w in NICHE_WEIGHTS]
+    return random.choices([n for _, n, _ in pool],
+                          weights=[w for _, _, w in pool])[0]
 GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 PEXELS_KEY = os.environ["PEXELS_API_KEY"]
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -186,6 +217,7 @@ USED_FOOTAGE_ORDER = []    # same, in order (persisted to history.json)
 PAST_FOOTAGE_IDS = set()   # clips used in the last ~30 videos (history.json)
 PAST_SCENE1_IDS = set()    # opening clips of past videos: NEVER repeat
 RECENT_KEYWORDS = []       # footage keywords of recent videos (banned reuse)
+SCENE_DURATIONS = []       # rendered scene lengths, for SFX timing (v4.9)
 
 
 def recent_footage_ids(results, limit=30):
@@ -511,6 +543,89 @@ def _judge(candidate, history_norm, phrase, pool=None, recent_topics=()):
     return True
 
 
+# Curated topic bank (v4.9 audit fix): topics chosen for demand/curiosity
+# FIRST, Wikipedia only supplies the facts. Before this, Gemini phrases +
+# Wikipedia search produced cold topics ("Microphone") and psychology
+# clusters. (niche label, Wikipedia search phrase)
+TOPIC_BANK = [
+    # identity: viewer checks themselves
+    ("identity", "birth order personality"), ("identity", "favorite color personality"),
+    ("identity", "chronotype morning person night owl"), ("identity", "left-handedness facts"),
+    ("identity", "introversion extroversion"), ("identity", "sleep position health"),
+    ("identity", "eye color genetics"), ("identity", "blood type personality"),
+    ("identity", "birth month season of birth"), ("identity", "only child personality"),
+    ("identity", "twin telepathy"), ("identity", "dominant hand brain"),
+    ("identity", "face symmetry attractiveness"), ("identity", "voice pitch attraction"),
+    ("identity", "name letter effect"), ("identity", "birthday effect"),
+    ("identity", "embarrassment blushing"), ("identity", "laughter contagious"),
+    # mystery: forbidden / unsolved
+    ("mystery", "Snake Island Brazil forbidden"), ("mystery", "North Sentinel Island"),
+    ("mystery", "Dyatlov Pass incident"), ("mystery", "Voynich manuscript"),
+    ("mystery", "Wow signal"), ("mystery", "Bloop sound ocean"),
+    ("mystery", "Tamam Shud case"), ("mystery", "Green children of Woolpit"),
+    ("mystery", "Phantom island"), ("mystery", "Mary Celeste ship"),
+    ("mystery", "Chernobyl exclusion zone"), ("mystery", "Surtsey island forbidden"),
+    ("mystery", "Poveglia island plague"), ("mystery", "Hashima Island abandoned"),
+    ("mystery", "Door to Hell Turkmenistan"), ("mystery", "Bermuda Triangle disappearances"),
+    ("mystery", "Lost colony Roanoke"), ("mystery", "Antikythera mechanism"),
+    ("mystery", "Baghdad Battery"), ("mystery", "Shroud of Turin"),
+    ("mystery", "Crystal skull"), ("mystery", "Siberian craters explosion"),
+    # everyday: what-if-you body secrets
+    ("everyday", "goosebumps why humans"), ("everyday", "hiccup causes"),
+    ("everyday", "yawn contagious brain"), ("everyday", "ear popping pressure"),
+    ("everyday", "phantom vibration syndrome"), ("everyday", "exploding head syndrome"),
+    ("everyday", "sleep paralysis demon"), ("everyday", "deja vu brain"),
+    ("everyday", "jamais vu"), ("everyday", "brain freeze ice cream"),
+    ("everyday", "muscle memory brain"), ("everyday", "human echolocation blind"),
+    ("everyday", "tetrachromacy color vision"), ("everyday", "super taster tongue"),
+    ("everyday", "synesthesia senses"), ("everyday", "aphantasia mind eye"),
+    ("everyday", "prosopagnosia face blindness"), ("everyday", "foreign accent syndrome"),
+    ("everyday", "alien hand syndrome"), ("everyday", "cotard delusion"),
+    # space
+    ("space", "rogue planet wandering"), ("space", "Pillars of Creation"),
+    ("space", "Voyager Golden Record"), ("space", "time dilation astronaut"),
+    ("space", "black hole spaghettification"), ("space", "neutron star density"),
+    ("space", "dark matter universe"), ("space", "Great Attractor galaxy"),
+    ("space", "Bootes void empty"), ("space", "magnetar star magnetic"),
+    ("space", "diamond planet"), ("space", "hot Jupiter planet"),
+    ("space", "space silence sound"), ("space", "cosmic microwave background"),
+    ("space", "rogue black hole"),
+    # ocean / nature
+    ("ocean", "singing sand dunes"), ("ocean", "rogue wave ocean"),
+    ("ocean", "brine pool deep sea"), ("ocean", "Mariana Trench creatures"),
+    ("ocean", "bioluminescence ocean glow"), ("ocean", "immortal jellyfish"),
+    ("ocean", "mantis shrimp punch"), ("ocean", "axolotl regeneration"),
+    ("ocean", "tardigrade survival space"), ("ocean", "Badain Jaran Desert lakes"),
+    ("ocean", "Socotra island alien trees"), ("ocean", "blood falls Antarctica"),
+    ("ocean", "sailing stones death valley"), ("ocean", "catatumbo lightning Venezuela"),
+    ("ocean", "pink lake Australia"), ("ocean", "underwater waterfall Mauritius"),
+    # psychology
+    ("psychology", "Zeigarnik effect memory"), ("psychology", "spotlight effect"),
+    ("psychology", "halo effect"), ("psychology", "Barnum effect personality"),
+    ("psychology", "pareidolia faces"), ("psychology", "cocktail party effect"),
+    ("psychology", "phantom limb pain"), ("psychology", "Capgras delusion"),
+    ("psychology", "nocebo effect"), ("psychology", "placebo effect brain"),
+    ("psychology", "false memory implant"), ("psychology", "bystander effect"),
+    ("psychology", "Dunning Kruger effect"), ("psychology", "choice overload jam"),
+]
+PICKED_BANK_NICHE = ""
+
+
+def bank_candidates(recent_results=(), history=()):
+    """Bank entries for today's niche first (rotation + views boost via
+    choose_niche), shuffled, skipping anything already in history."""
+    niche_text = choose_niche(recent_results)
+    label = next((l for l, n, _ in NICHE_WEIGHTS if n == niche_text), "")
+    hist = " ".join(str(h).lower() for h in (history or [])[-120:])
+    entries = [(l, phrase) for l, phrase in TOPIC_BANK
+               if " ".join(phrase.lower().split()[:2]) not in hist]
+    first = [e for e in entries if e[0] == label]
+    rest = [e for e in entries if e[0] != label]
+    random.shuffle(first)
+    random.shuffle(rest)
+    return first + rest
+
+
 def pick_topic(history, recent_results=()):
     """Gemini suggests search phrases only; Wikipedia search supplies real titles.
     Up to 6 rounds, then a random-article fallback. Essentially never raises."""
@@ -521,6 +636,24 @@ def pick_topic(history, recent_results=()):
         f"{r.get('topic','')} {r.get('title','')} {r.get('hook','')}"
         for r in (recent_results or []) if isinstance(r, dict) and r.get("upload")][-6:]
     used = ", ".join(history[-80:]) or "none"
+    # v4.9: curated bank first - demand-chosen topics, Wikipedia = facts.
+    # Fail-safe: any bank failure falls through to the Gemini flow below.
+    global PICKED_BANK_NICHE
+    try:
+        for label, phrase in bank_candidates(recent_results, history)[:3]:
+            try:
+                candidates = wiki_search(phrase)
+            except Exception as e:
+                print(f"topic try: bank phrase={phrase!r} search failed: {e}", flush=True)
+                continue
+            for cand in candidates:
+                if _judge(cand, history_norm, phrase, recent_topics=recent_labels):
+                    PICKED_BANK_NICHE = label
+                    print(f"topic try: bank niche={label} phrase={phrase!r} "
+                          f"title={cand['title']!r} ACCEPT", flush=True)
+                    return cand["title"], cand["text"]
+    except Exception as e:
+        print(f"topic try: bank failed ({e}); Gemini flow", flush=True)
     for attempt in range(6):
         niche = choose_niche(recent_results)
         try:
@@ -950,13 +1083,19 @@ def normalize_title(title, topic=""):
     t = re.sub(r"\s+", " ", t) or str(topic)
     for w in TITLE_FEAR_WORDS:
         t = re.sub(rf"\b{w}\b", w.upper(), t, flags=re.I)
-    niche = classify_niche(topic or title)
-    tag = _niche_hashtag(topic or title, niche)
+    niche = classify_niche(topic, t)
+    tag = _niche_hashtag(topic or t, niche)
     emoji = "" if any(ord(c) > 0x2500 for c in t) else " " + (
         "\U0001F3DC" if niche == "ocean" and _is_land_nature(topic or title)
         else NICHE_EMOJI.get(niche, chr(0x1F525)))
     suffix = f"{emoji} {tag}"
-    return (t[:55 - len(suffix)].rstrip(" -") + suffix)[:55].strip()
+    budget = 55 - len(suffix)
+    if len(t) > budget:  # drop whole words, never cut mid-word (v4.9)
+        words = t.split()
+        while words and len(" ".join(words)) > budget:
+            words.pop()
+        t = " ".join(words) or t[:budget].rsplit(" ", 1)[0]
+    return (t.rstrip(" -") + suffix)[:55].strip()
 
 
 SERIES_NAMES = {
@@ -1048,15 +1187,18 @@ def dedupe_keywords(scenes, topic=""):
 
 
 def apply_cta(scenes):
-    """v4.8 like/subscribe: spoken CTA after the identity question, plus
-    ONE mid reminder in countdown videos before #1. No spam elsewhere."""
+    """Like/subscribe: spoken CTA after the identity question, plus ONE
+    short mid reminder in EVERY format (v4.9; end-only CTA missed every
+    viewer who left early). Still no spam: one mid + one end."""
     if not scenes:
         return scenes
     texts = " ".join(sc["text"].lower() for sc in scenes)
-    if ("number one" in texts or "number 1" in texts) and len(scenes) >= 5 \
-            and "subscribe" not in texts:
+    if len(scenes) >= 5 and "subscribe" not in texts:
         mid = scenes[len(scenes) // 2]
-        mid["text"] = mid["text"].rstrip() + " Subscribe so you don't miss number one."
+        mid["text"] = mid["text"].rstrip() + (
+            " Subscribe so you don't miss number one."
+            if ("number one" in texts or "number 1" in texts)
+            else " Subscribe, tomorrow gets stranger.")
     last = scenes[-1]
     if "subscribe" not in last["text"].lower():
         last["text"] = last["text"].rstrip() + " " + END_CTA
@@ -1172,6 +1314,7 @@ SOURCE:
         sc["topic"] = title
     dedupe_keywords(scenes, title)
     s["scenes"] = scenes
+    s["_raw_title"] = str(s.get("title") or title)
     s["title"] = normalize_title(s.get("title") or title, topic=title)
     s["description"] = build_description(s.get("description"), title,
                                          s["scenes"][-1]["text"],
@@ -1230,6 +1373,8 @@ def title_gap_problem(title, topic=""):
 def _script_problems(s, title, recent_hooks=(), recent_titles=(), recent_keywords=()):
     problems = []
     hook_reason = validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks)
+    if _norm(s["scenes"][0]["text"]).strip(".") in GENERIC_HOOKS:
+        hook_reason = "generic ready-made hook; name THIS topic's subject"
     if hook_reason:
         problems.append(f"scene 1 hook {s['scenes'][0]['text']!r} rejected: {hook_reason}. "
                         "Rewrite scene 1 as 4-8 words ONLY, starting with If you, "
@@ -1261,6 +1406,14 @@ def _script_problems(s, title, recent_hooks=(), recent_titles=(), recent_keyword
     gap = title_gap_problem(s.get("title", ""), title)
     if gap:
         problems.append(gap)
+    raw_core = re.sub(r"#\w+", "", str(s.get("_raw_title", ""))).strip()
+    if len(raw_core) > 48:
+        problems.append(f"title is {len(raw_core)} chars and would be cut; "
+                        "write a complete title under 48 chars, never a "
+                        "half-finished phrase")
+    want_tag = _niche_hashtag(title, classify_niche(title, s.get("title", "")))
+    if want_tag not in str(s.get("title", "")):
+        problems.append(f"title hashtag must match the niche ({want_tag})")
     words = script_word_count(s["scenes"])
     lo, hi, _ = script_target(title)
     if words < lo - 5:
@@ -1297,19 +1450,40 @@ def _script_score(s, title, recent_hooks=()):
     return score
 
 
-FALLBACK_HOOKS = ("Imagine this could hurt you",
-                  "Your brain never saw this coming",
-                  "If you hear this, stop",
-                  "This could destroy your sleep tonight")
+# Generic ready-made hooks are BANNED (v4.9 audit: "If you hear this,
+# stop" told the viewer nothing about the topic, so they swiped).
+GENERIC_HOOKS = ("imagine this could hurt you", "your brain never saw this coming",
+                 "if you hear this, stop", "this could destroy your sleep tonight")
 
 
-def fallback_hook(recent_hooks=()):
-    """Identity/danger hook used when every Gemini attempt fails validation,
-    so a warning hook never posts."""
-    for h in FALLBACK_HOOKS:
-        if validate_hook(h, recent_hooks=recent_hooks) is None:
+def _topic_subject(topic):
+    words = [w for w in re.findall(r"[A-Za-z']+", str(topic or ""))
+             if w.lower() not in ("the", "a", "an", "of", "and", "effect",
+                                  "syndrome", "phenomenon", "incident")]
+    return " ".join(words[:2]).lower()
+
+
+def fallback_hook(topic="", recent_hooks=()):
+    """Topic-specific identity/danger hook when every Gemini attempt fails
+    validation: it NAMES this topic's subject, never a generic line."""
+    if isinstance(topic, (list, tuple)):  # old call shape fallback_hook(recent)
+        recent_hooks, topic = topic, ""
+    subject = _topic_subject(topic)
+    if subject:
+        cands = [f"This {subject} could hurt you",
+                 f"Your brain never expected {subject}",
+                 f"If you ignore {subject}, danger follows",
+                 f"Imagine {subject} watching you tonight",
+                 f"This {subject} is secretly dangerous"]
+    else:
+        cands = ["Your brain is hiding something scary",
+                 "Imagine your mind lying tonight",
+                 "This secret could hurt you",
+                 "Your memory is secretly wrong"]
+    for h in cands:
+        if validate_hook(h, topic=topic, recent_hooks=recent_hooks) is None:
             return h
-    return FALLBACK_HOOKS[0]
+    return cands[0]
 
 
 def write_script(title, source, recent_hooks=(), recent_titles=(), recent_keywords=()):
@@ -1345,8 +1519,10 @@ def write_script(title, source, recent_hooks=(), recent_titles=(), recent_keywor
         print(f"script warning: accepting short script ({words} words) after all "
               f"retries; video will be shorter than target", flush=True)
     hook_reason = validate_hook(s["scenes"][0]["text"], topic=title, recent_hooks=recent_hooks)
+    if _norm(s["scenes"][0]["text"]).strip(".") in GENERIC_HOOKS:
+        hook_reason = "generic ready-made hook"
     if hook_reason:
-        fixed = fallback_hook(recent_hooks)
+        fixed = fallback_hook(title, recent_hooks)
         print(f"hook fix: {s['scenes'][0]['text']!r} ({hook_reason}) "
               f"replaced with identity hook {fixed!r}", flush=True)
         s["scenes"][0]["text"] = fixed
@@ -1554,12 +1730,32 @@ def dur(p):
 
 # ============================ FOOTAGE / RENDER ============================
 def plan_shots(duration, first_scene=False):
-    """Shot lengths for a scene: first scene changes within ~1.4s, others at
-    least every ~3s, so the frame never sits still like a thumbnail."""
-    limit = 1.4 if first_scene else 3.0
+    """Shot lengths: first scene changes within ~1.4s, others at least
+    every 2s, so the frame never sits still like a thumbnail."""
+    limit = 1.4 if first_scene else 2.0  # competitor cut pace (v4.9)
     n = max(1, math.ceil(duration / limit))
     each = duration / n
     return [each] * n
+
+
+def frame_brightness(path):
+    """Mean luma (0-255) of the first frame via ffmpeg signalstats, or
+    None when unmeasurable (then the clip is accepted, fail-safe)."""
+    try:
+        p = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", str(path), "-frames:v", "1",
+             "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG",
+             "-f", "null", "-"], capture_output=True, text=True, timeout=60)
+        m = re.search(r"YAVG=([\d.]+)", p.stderr)
+        return float(m.group(1)) if m else None
+    except Exception:
+        return None
+
+
+def scene1_frame_ok(path):
+    """Opening frame must not be near-black or washed white (v4.9)."""
+    b = frame_brightness(path)
+    return b is None or 35 <= b <= 225
 
 
 def pexels(keyword, out, topic="", scene_index=None):
@@ -1621,6 +1817,10 @@ def pexels(keyword, out, topic="", scene_index=None):
                     if len(resp.content) < 50000:
                         continue
                     pathlib.Path(out).write_bytes(resp.content)
+                    if scene_index == 0 and not scene1_frame_ok(out):
+                        print(f"footage: scene-1 clip {v.get('id')} too dark/"
+                              "washed out; trying next clip", flush=True)
+                        continue
                     USED_FOOTAGE_IDS.add(v.get("id"))
                     USED_FOOTAGE_ORDER.append(v.get("id"))
                     if q != keyword:
@@ -1713,6 +1913,7 @@ def render_scene(i, scene, ending_question=""):
     boundaries = tts(scene["text"], str(voice))
     voice_dur = dur(str(voice))
     d = voice_dur + 0.15  # tight pad: no dead air between scenes
+    SCENE_DURATIONS.append(d)
     shots = plan_shots(d, first_scene=(i == 0))
     zoom = 0.16 if i == 0 else 0.08
     print(f"Scene {i}: {len(shots)} shot(s) x {shots[0]:.2f}s, zoom {zoom:.0%}, "
@@ -1725,8 +1926,22 @@ def render_scene(i, scene, ending_question=""):
             render_shot(clip, shot, shot_seconds, zoom if j == 0 else 0.08,
                         topic=scene.get("topic", ""))
         except Exception as e:
-            print(f"footage warning: scene {i} shot {j} failed ({e}); using moving gradient", flush=True)
-            render_gradient_shot(shot, shot_seconds)
+            print(f"footage warning: scene {i} shot {j} failed ({e})", flush=True)
+            done = False
+            if i == 0:  # gradient must never open a video if stock exists
+                for kw in NICHE_FALLBACK_KEYWORDS.get(
+                        classify_niche(scene.get("topic", "")), BUSY_FALLBACK_KEYWORDS):
+                    try:
+                        pexels(kw, str(clip), topic=scene.get("topic", ""), scene_index=0)
+                        render_shot(clip, shot, shot_seconds, zoom,
+                                    topic=scene.get("topic", ""))
+                        done = True
+                        break
+                    except Exception:
+                        continue
+            if not done:
+                print("footage warning: using moving gradient (last resort)", flush=True)
+                render_gradient_shot(shot, shot_seconds)
         shot_files.append(shot)
     visual = W / f"vis{i}.mp4"
     if len(shot_files) == 1:
@@ -1914,6 +2129,53 @@ def _make_ambient_ffmpeg(seconds, out):
     return out
 
 
+def make_sfx(seconds, scene_starts, out):
+    """Generated retention SFX (v4.9, free, no copyright): bass hit on the
+    hook, a soft whoosh on every scene cut, a riser into the payoff.
+    Quiet by design; returns None on any failure (music-only fallback)."""
+    try:
+        import numpy as np
+        sr = 44100
+        total = int(seconds * sr)
+        mix = np.zeros(total)
+        # Bass hit at 0s: pitch drop 130->42Hz, fast decay.
+        n = int(0.55 * sr); t = np.arange(n) / sr
+        freq = 42 + 88 * np.exp(-6 * t)
+        phase = 2 * np.pi * np.cumsum(freq) / sr
+        mix[:n] += 0.55 * np.sin(phase) * np.exp(-5 * t)
+        rng = np.random.default_rng(7)
+        for start in (scene_starts or [])[1:]:
+            at = int(max(0.0, start - 0.12) * sr)
+            n = int(0.28 * sr)
+            if at + n > total:
+                continue
+            noise = rng.standard_normal(n)
+            # crude band sweep: difference filter brightens as envelope rises
+            noise = np.diff(np.concatenate([[0], noise]))
+            env = np.sin(np.pi * np.arange(n) / n) ** 2
+            mix[at:at + n] += 0.10 * noise * env
+        # Riser into the last scene (payoff), 1.1s, very quiet.
+        if scene_starts:
+            start = max(0.0, scene_starts[-1] - 1.1)
+            at, n = int(start * sr), int(1.1 * sr)
+            if at + n <= total:
+                t = np.arange(n) / sr
+                sweep = np.sin(2 * np.pi * (300 + 700 * t / 1.1) * t)
+                mix[at:at + n] += 0.05 * sweep * (t / 1.1)
+        peak = np.max(np.abs(mix)) or 1.0
+        mix = mix / peak * 0.7
+        import wave
+        stereo = np.repeat(mix[:, None], 2, axis=1)
+        pcm = (np.clip(stereo, -1, 1) * 32767).astype("<i2")
+        with wave.open(out, "wb") as wf:
+            wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
+        return out
+    except Exception as e:
+        print(f"sfx warning: generation failed ({e}); music only", flush=True)
+        return None
+
+
 def add_music(video, out):
     """Mixes music under the voice at a measured level (MUSIC_GAP_DB below voice).
     Uses a random track from music/ if present, else the generated chord pad.
@@ -1932,13 +2194,22 @@ def add_music(video, out):
             gain = 0.0
             print(f"Music: {os.path.basename(track)} (gain +0.0 dB, levels unmeasurable: "
                   f"voice={voice_db}, music={music_db})", flush=True)
+        starts, acc = [], 0.0
+        for sd in SCENE_DURATIONS:
+            starts.append(acc); acc += sd
+        sfx_path = make_sfx(d + 0.5, starts, str(W / "sfx.wav"))
         fc = (f"[1:a]volume={gain:.2f}dB,afade=t=in:st=0:d=1.5,"
-              f"afade=t=out:st={max(d - 2, 0):.2f}:d=2[m];"
-              "[0:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
-              "alimiter=limit=0.95[a]")
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video,
-                        "-stream_loop", "-1", "-i", track,
-                        "-filter_complex", fc, "-map", "0:v", "-map", "[a]",
+              f"afade=t=out:st={max(d - 2, 0):.2f}:d=2[m];")
+        inputs = ["-i", video, "-stream_loop", "-1", "-i", track]
+        if sfx_path:
+            inputs += ["-i", sfx_path]
+            fc += ("[0:a][m][2:a]amix=inputs=3:duration=first:"
+                   "dropout_transition=0:normalize=0,alimiter=limit=0.95[a]")
+        else:
+            fc += ("[0:a][m]amix=inputs=2:duration=first:"
+                   "dropout_transition=0:normalize=0,alimiter=limit=0.95[a]")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error"] + inputs +
+                       ["-filter_complex", fc, "-map", "0:v", "-map", "[a]",
                         "-c:v", "copy", "-c:a", "aac", "-t", f"{d:.2f}", out], check=True)
         return out
     except Exception as e:
@@ -1946,7 +2217,55 @@ def add_music(video, out):
         return video
 
 
-def upload(path, title, desc, tags):
+def cover_words(title):
+    """2-3 big cover words: the CAPS danger word plus subject words."""
+    core = re.sub(r"#\w+", "", str(title or ""))
+    core = re.sub(r"[^A-Za-z0-9' ]", " ", core)
+    words = core.split()
+    caps = [w for w in words if w.isupper() and len(w) > 2]
+    rest = [w for w in words if w not in caps
+            and w.lower() not in ("the", "a", "an", "of", "about", "fact", "facts")]
+    picked = (caps[:1] + rest)[:3] or words[:3] or ["WATCH", "THIS"]
+    return " ".join(w.upper() for w in picked)
+
+
+def make_thumbnail(video, title, out="thumb.jpg"):
+    """Auto cover (v4.9): brightest sampled frame + 2-3 huge words.
+    Fail-safe: returns None on any error, posting never waits on it."""
+    try:
+        d = dur(video)
+        best, best_b = None, -1
+        for k, frac in enumerate((0.08, 0.25, 0.45, 0.65, 0.85)):
+            frame = str(W / f"thumb_{k}.jpg")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error",
+                            "-ss", f"{d * frac:.2f}", "-i", video,
+                            "-frames:v", "1", "-vf", "scale=720:1280",
+                            "-q:v", "3", frame], check=True, timeout=120)
+            b = frame_brightness(frame) or 0
+            if 35 <= b <= 235 and b > best_b:
+                best, best_b = frame, b
+        if not best:
+            return None
+        words = cover_words(title).split()
+        lines = [" ".join(words[:2]), " ".join(words[2:])] if len(words) > 2 else [" ".join(words)]
+        vf = "eq=saturation=1.3:contrast=1.08"
+        for j, line in enumerate([l for l in lines if l]):
+            lf = W / f"thumb_word{j}.txt"
+            lf.write_text(line)
+            vf += (f",drawtext=fontfile={FONT}:textfile={lf}:expansion=none:"
+                   f"fontcolor=0xFFE600:fontsize=110:borderw=10:bordercolor=black:"
+                   f"x=(w-text_w)/2:y={150 + j * 140}")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", best,
+                        "-vf", vf, "-frames:v", "1", "-q:v", "3", out],
+                       check=True, timeout=120)
+        print(f"Thumbnail: {out} words={cover_words(title)!r} brightness={best_b:.0f}", flush=True)
+        return out
+    except Exception as e:
+        print(f"thumbnail warning: {e}; posting without cover", flush=True)
+        return None
+
+
+def upload(path, title, desc, tags, thumbnail=None):
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload
@@ -1966,7 +2285,62 @@ def upload(path, title, desc, tags):
     resp = None
     while resp is None:
         _, resp = req.next_chunk()
-    return resp["id"]
+    vid = resp["id"]
+    if thumbnail:
+        try:
+            yt.thumbnails().set(videoId=vid,
+                                media_body=MediaFileUpload(thumbnail,
+                                                           mimetype="image/jpeg")).execute()
+            print("Thumbnail set for", vid, flush=True)
+        except Exception as e:
+            print(f"thumbnail warning: set failed ({e}); video is live anyway", flush=True)
+    return vid
+
+
+def _yt_id_from_record(record):
+    detail = str(((record.get("platforms") or {}).get("YouTube") or {}).get("detail", ""))
+    m = re.search(r"(?:shorts/|watch\?v=|youtu\.be/)([A-Za-z0-9_-]{6,})", detail)
+    return m.group(1) if m else None
+
+
+def refresh_views(results, limit=20):
+    """Views data loop (v4.9): pull real view counts for recent uploads
+    into history records so niche weights learn. Official API with the
+    existing upload credentials; any failure is logged and ignored -
+    numbers are never fabricated."""
+    try:
+        targets = [(r, _yt_id_from_record(r)) for r in (results or [])
+                   if isinstance(r, dict) and r.get("upload")]
+        targets = [(r, vid) for r, vid in targets if vid][-limit:]
+        if not targets:
+            return 0
+        from google.oauth2.credentials import Credentials
+        from googleapiclient.discovery import build
+        creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"],
+                            token_uri="https://oauth2.googleapis.com/token",
+                            client_id=os.environ["YT_CLIENT_ID"],
+                            client_secret=os.environ["YT_CLIENT_SECRET"],
+                            scopes=["https://www.googleapis.com/auth/youtube.upload"])
+        yt = build("youtube", "v3", credentials=creds)
+        resp = yt.videos().list(part="statistics",
+                                id=",".join(v for _, v in targets)).execute()
+        by_id = {item["id"]: int(item.get("statistics", {}).get("viewCount", 0))
+                 for item in resp.get("items", [])}
+        import datetime
+        stamp = datetime.datetime.now(
+            datetime.timezone(datetime.timedelta(hours=5))).strftime("%Y-%m-%d %H:%M")
+        updated = 0
+        for record, vid in targets:
+            if vid in by_id:
+                record["views"] = by_id[vid]
+                record["views_checked_pkt"] = stamp
+                updated += 1
+        print(f"Views loop: updated {updated}/{len(targets)} videos; "
+              f"niche boost={niche_view_boost(results)}", flush=True)
+        return updated
+    except Exception as e:
+        print(f"views warning: refresh failed ({e}); continuing without", flush=True)
+        return 0
 
 
 def load_history():
@@ -1994,6 +2368,7 @@ def save_history(topics, results):
 
 def main():
     history, past_results = load_history()
+    refresh_views(past_results)  # fail-safe; feeds niche weights
     topic, source = pick_topic(history, past_results)
     print("Topic:", topic)
     recent_hooks = [r.get("hook", "") for r in past_results if r.get("upload")][-8:]
@@ -2022,7 +2397,9 @@ def main():
     results = {}
     if UPLOAD:
         try:
-            vid = upload("final.mp4", s["title"], s["description"], s["tags"])
+            thumb = make_thumbnail("final.mp4", s["title"])
+            vid = upload("final.mp4", s["title"], s["description"], s["tags"],
+                         thumbnail=thumb)
             results["YouTube"] = ("OK", "https://youtube.com/shorts/" + vid)
             print("YouTube video id:", vid)
         except Exception as e:
@@ -2038,7 +2415,7 @@ def main():
     record = {
         "ts_pkt": pkt.strftime("%Y-%m-%d %H:%M"),
         "topic": topic,
-        "niche": classify_niche(topic, s["title"]),
+        "niche": PICKED_BANK_NICHE or classify_niche(topic, s["title"]),
         "title": s["title"],
         "hook": s["scenes"][0]["text"],
         "duration_s": round(video_dur, 1),
