@@ -52,7 +52,8 @@
   "Epigenetic clock",
   "Outer space",
   "Hypnagogia",
-  "Color blindness"
+  "Color blindness",
+  "Cold-stimulus headache"
  ],
  "results": [
   {
@@ -1072,6 +1073,50 @@
      "detail": "True"
     }
    }
+  },
+  {
+   "ts_pkt": "2027-01-02 17:01",
+   "topic": "Cold-stimulus headache",
+   "niche": "everyday",
+   "title": "The DANGEROUS Brain Freeze Pain Inside #PsychologyFacts",
+   "hook": "Your brain never expected cold stimulus",
+   "duration_s": 33.0,
+   "footage_ids": [
+    7431389,
+    8828782,
+    8828909,
+    14142806,
+    32229376,
+    19842311,
+    35269189,
+    29801984,
+    37617056,
+    25912819,
+    6328633,
+    34096144,
+    12312738,
+    19536892,
+    39103872,
+    28874103,
+    8028798,
+    7431504,
+    33788966,
+    30474578,
+    10831617
+   ],
+   "scene1_footage_id": 7431389,
+   "keywords": [
+    "closeup hands holding old map",
+    "island ocean waves crashing",
+    "explorer ship ocean storm",
+    "person exploring ancient ruins",
+    "man exploring cave torch",
+    "dramatic waves crashing rocks",
+    "hands holding old map",
+    "island ocean waves crashing slow motion"
+   ],
+   "upload": false,
+   "platforms": {}
   }
  ]
 }
