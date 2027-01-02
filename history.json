@@ -51,7 +51,8 @@
   "Valsalva maneuver",
   "Epigenetic clock",
   "Outer space",
-  "Hypnagogia"
+  "Hypnagogia",
+  "Color blindness"
  ],
  "results": [
   {
@@ -1008,6 +1009,63 @@
     "TikTok": {
      "status": "OK",
      "detail": "queued in Buffer, id=6b37e2964ded4d9c910f5705"
+    },
+    "Telegram video": {
+     "status": "OK",
+     "detail": "True"
+    }
+   }
+  },
+  {
+   "ts_pkt": "2027-01-02 06:35",
+   "topic": "Color blindness",
+   "niche": "mystery",
+   "title": "Your Eyes Miss This Hidden Color \ud83d\udd34 #MysteryFacts",
+   "hook": "Your eyes might miss a hidden color.",
+   "duration_s": 25.4,
+   "footage_ids": [
+    7431691,
+    7431753,
+    41164043,
+    38956506,
+    18925758,
+    8720507,
+    36090044,
+    32313716,
+    10555497,
+    3676968,
+    8829619,
+    25560546,
+    33301282
+   ],
+   "scene1_footage_id": 7431691,
+   "keywords": [
+    "closeup hands holding old map",
+    "island ocean waves crashing",
+    "explorer ship ocean storm",
+    "person exploring ancient ruins",
+    "man exploring cave torch",
+    "hands sorting colored plastic blocks",
+    "hands holding old map",
+    "island ocean waves crashing slow motion"
+   ],
+   "upload": true,
+   "platforms": {
+    "YouTube": {
+     "status": "OK",
+     "detail": "https://youtube.com/shorts/Cci-kYCUHO0"
+    },
+    "Facebook": {
+     "status": "OK",
+     "detail": "1507816877392996"
+    },
+    "Instagram": {
+     "status": "OK",
+     "detail": "18122264252325995"
+    },
+    "TikTok": {
+     "status": "OK",
+     "detail": "queued in Buffer, id=6b38545a6f411e80c7cb903a"
     },
     "Telegram video": {
      "status": "OK",
